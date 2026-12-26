@@ -3,6 +3,7 @@
 // they can be rendered as a solid background color + a category icon anywhere.
 
 import { apiBase } from '../config'
+import { isAndroidApp } from './nativeHttp'
 import {
   VideoCameraOutlined,
   PictureOutlined,
@@ -92,6 +93,18 @@ export const isImageCover = (value?: string | null): boolean =>
 export const proxiedCoverUrl = (value?: string | null): string => {
   if (!value || value.startsWith('data:')) return value || ''
   if (value.startsWith('http://') || value.startsWith('https://')) {
+    // Android App：交给原生拦截器抓图（设备网络，不受防盗链影响）
+    if (isAndroidApp() && typeof window !== 'undefined') {
+      return `${window.location.origin}/__native_img?url=${encodeURIComponent(value)}`
+    }
+    // Electron：走主进程启动的本地图片代理（设备网络）
+    const electronApi = typeof window !== 'undefined'
+      ? (window as unknown as { electronAPI?: ElectronAPI }).electronAPI
+      : undefined
+    if (electronApi && typeof electronApi.imageBase === 'function') {
+      const base = electronApi.imageBase()
+      if (base) return `${base}/cover-img?url=${encodeURIComponent(value)}`
+    }
     return `${apiBase()}/api/cover-img?url=${encodeURIComponent(value)}`
   }
   return value

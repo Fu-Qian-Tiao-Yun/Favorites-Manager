@@ -2,8 +2,13 @@
 // Android / Electron 等原生打包环境没有同源的 /api 前缀，
 // 需要指向部署在 Cloudflare Pages 上的 Functions。
 
-/** 线上站点地址（不带末尾斜杠） */
-export const PRODUCTION_SITE = 'https://c9ae68e0.favorites-manager.pages.dev'
+/**
+ * 线上站点地址（不带末尾斜杠）。
+ * 注意：一定要用正式域名 favorites-manager.pages.dev，
+ * 不能用带部署 hash 的地址（如 c9ae68e0.favorites-manager.pages.dev）——
+ * 那是某一次历史部署的快照，Functions 可能是旧版甚至缺失。
+ */
+export const PRODUCTION_SITE = 'https://favorites-manager.pages.dev'
 
 /**
  * 是否运行在 Electron 打包环境中。
@@ -15,6 +20,15 @@ export function isElectronEnv(): boolean {
   if (navigator.userAgent?.includes('Electron')) return true
   // 兜底：preload 注入的 API 存在即认为在 Electron 中
   return typeof window !== 'undefined' && 'electronAPI' in window
+}
+
+/** 是否运行在 Capacitor 原生容器（Android App）中，而不是普通浏览器 */
+function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false
+  const cap = (window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean }
+  }).Capacitor
+  return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform()
 }
 
 /**
@@ -33,7 +47,9 @@ export function apiBase(): string {
     proto === 'ionic:' ||
     proto === 'file:' ||
     proto === 'capacitor-electron:' ||
-    isElectronEnv()
+    isElectronEnv() ||
+    // Android App 的页面来自 https://localhost，相对路径没有后端
+    isCapacitorNative()
   ) {
     return PRODUCTION_SITE
   }

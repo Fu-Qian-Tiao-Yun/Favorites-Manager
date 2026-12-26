@@ -20,7 +20,19 @@ interface StorageBackend {
 class ElectronStorage implements StorageBackend {
   getItem(key: string): string | null {
     // @ts-ignore – exposed by preload.js via contextBridge
-    return window.electronAPI.getItem(key)
+    const value = window.electronAPI.getItem(key)
+    if (value !== null) return value
+    // 旧版 preload 因沙箱无法运行，数据实际存在 localStorage 里。
+    // 首次切到 data.json 时把旧数据迁移过去，避免用户看到空列表。
+    try {
+      const legacy = localStorage.getItem(key)
+      if (legacy !== null) {
+        // @ts-ignore
+        window.electronAPI.setItem(key, legacy)
+        return legacy
+      }
+    } catch { /* localStorage 不可用则忽略 */ }
+    return null
   }
 
   setItem(key: string, value: string): void {

@@ -7,6 +7,7 @@
 // (/api/extract-cover?url=...) which does the actual fetch with browser-like
 // headers. Works in both dev (Vite plugin) and production (Cloudflare Pages Functions).
 import { apiBase } from '../config'
+import { hasDeviceFetch, deviceFetchPage } from './nativeHttp'
 
 // Common file type mappings to categories
 const FILE_TYPE_CATEGORIES: Record<string, string> = {
@@ -255,6 +256,85 @@ function toHttps(url: string): string {
   return url.replace(/^http:/i, 'https:')
 }
 
+// ── 设备本地提取路径（Electron / Android App）────────────────────────────────
+// Cloudflare 数据中心 IP 会被 B 站等站点 WAF 风控拦截（412/风控页），
+// 而 Electron 和 Android 客户端运行在用户自己的网络上，不受此限。
+// 两者都通过 deviceFetchPage 抓页面：Electron 走主进程，Android 走原生插件。
+
+/** 从 HTML 中提取 og:image / twitter:image / image_src */
+function extractMetaImageFromHtml(html: string, pageUrl: string): string | undefined {
+  const patterns = [
+    /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+    /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+    /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+    /<link[^>]+rel=["']image_src["'][^>]+href=["']([^"']+)["']/i,
+    /<link[^>]+href=["']([^"']+)["'][^>]+rel=["']image_src["']/i,
+    /"pic":"([^"]+)"/, // B 站页面内嵌 JSON
+  ]
+  for (const pattern of patterns) {
+    const match = html.match(pattern)
+    if (match?.[1] && !match[1].startsWith('data:')) {
+      try {
+        // 页面内嵌 JSON 里的 B 站封面地址会写成 http:\u002F\u002F... 这种转义形式
+        const raw = match[1]
+          .replace(/\\u002[fF]/g, '/')
+          .replace(/\\\//g, '/')
+          .replace(/&amp;/g, '&')
+        const resolved = new URL(raw, pageUrl).href
+        if (/^https?:/i.test(resolved)) return resolved
+      } catch { /* keep trying */ }
+    }
+  }
+  return undefined
+}
+
+async function extractCoverViaDevice(url: string): Promise<string> {
+  const isBili = /bilibili\.com|b23\.tv/i.test(url)
+  const directBvid = url.match(/BV[0-9A-Za-z]{10}/)?.[0]
+
+  const tryBiliApi = async (bvid: string | undefined): Promise<string | undefined> => {
+    if (!bvid) return undefined
+    const api = await deviceFetchPage('https://api.bilibili.com/x/web-interface/view?bvid=' + bvid)
+    if (!api.ok || !api.body) return undefined
+    try {
+      const j = JSON.parse(api.body) as { code?: number; data?: { pic?: string } }
+      if (j.code === 0 && j.data?.pic) return toHttps(j.data.pic)
+    } catch { /* not json */ }
+    return undefined
+  }
+
+  // 1) 已知 BV 号：直接请求官方 API（少一次页面抓取）
+  if (isBili && directBvid) {
+    const cover = await tryBiliApi(directBvid)
+    if (cover) return cover
+  }
+
+  // 2) 抓取页面（跟随重定向，顺便解析 b23.tv 短链接）
+  const page = await deviceFetchPage(url)
+  const finalUrl = page.finalUrl || url
+
+  // 3) 短链接拿到真实 BV 号后再试一次官方 API
+  if (!directBvid) {
+    const resolvedBvid = finalUrl.match(/BV[0-9A-Za-z]{10}/)?.[0]
+    if (resolvedBvid) {
+      const cover = await tryBiliApi(resolvedBvid)
+      if (cover) return cover
+    }
+  }
+
+  // 4) 从页面 HTML 提取 og:image / twitter:image / 内嵌 pic
+  if (page.ok && page.status === 200 && page.body) {
+    const cover = extractMetaImageFromHtml(page.body, finalUrl)
+    if (cover) return toHttps(cover)
+  }
+
+  // 5) 兜底：线上 Pages Functions（普通站点仍可用）
+  return extractCoverViaBackend(url)
+}
+
+// ── 后端提取（Cloudflare Pages Functions / Vite dev 插件）────────────────────
+
 async function extractCoverViaBackend(url: string): Promise<string> {
   const MAX_RETRIES = 2
   let lastError: Error | null = null
@@ -307,6 +387,11 @@ export async function extractCoverFromUrl(input: string): Promise<string> {
   const url = cleanShareLink(input)
   const ytId = getYouTubeId(url)
   if (ytId) return `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
+  // Electron / Android App：走设备本地网络抓取（不被 B 站等风控拦截），
+  // 失败时函数内部会自动回退到线上 Pages Functions。
+  if (hasDeviceFetch()) {
+    return extractCoverViaDevice(url)
+  }
   // Backend returns the original page URL; the image itself is proxied via
   // /api/cover-img when displayed (presetCovers.proxiedCoverUrl).
   return await extractCoverViaBackend(url)
