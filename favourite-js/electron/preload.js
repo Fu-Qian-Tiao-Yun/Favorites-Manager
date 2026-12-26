@@ -2,7 +2,7 @@
 // Preload script: exposes a safe storage API to the renderer via contextBridge.
 // The renderer cannot access Node.js APIs directly – it calls window.electronAPI.*
 
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -72,6 +72,21 @@ function scheduleSave() {
 // ---------------------------------------------------------------------------
 // Expose API to the renderer
 // ---------------------------------------------------------------------------
+// 本地图片代理地址（主进程启动的 127.0.0.1 服务），首次成功获取后缓存
+let cachedImageBase = '';
+function getImageBase() {
+  if (cachedImageBase) return cachedImageBase;
+  try {
+    const port = ipcRenderer.sendSync('local-api-port');
+    if (typeof port === 'number' && port > 0) {
+      cachedImageBase = `http://127.0.0.1:${port}/api`;
+    }
+  } catch (err) {
+    // 主进程未就绪，下次调用再试
+  }
+  return cachedImageBase;
+}
+
 contextBridge.exposeInMainWorld('electronAPI', {
   getItem(key) {
     return cache[key] ?? null;
@@ -89,5 +104,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = null;
     doFlush();
+  },
+  /**
+   * 本地封面图片代理的基地址，例如 http://127.0.0.1:12345/api。
+   * 未就绪时返回空字符串。
+   */
+  imageBase() {
+    return getImageBase();
+  },
+  /**
+   * 通过主进程抓取网页（桌面网络直连，无 CORS 限制）。
+   * 用于封面提取：Electron 客户端用的是住宅/办公 IP，
+   * 不会被目标站点的反爬风控拦截（Cloudflare 数据中心 IP 会被拦）。
+   * 返回 { ok, status, contentType, body, finalUrl } 或 { ok: false, error }。
+   */
+  async fetchPage(url) {
+    if (typeof url !== 'string' || !/^https?:\/\//.test(url)) {
+      return { ok: false, error: 'invalid url' };
+    }
+    try {
+      return await ipcRenderer.invoke('fetch-page', url);
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   },
 });

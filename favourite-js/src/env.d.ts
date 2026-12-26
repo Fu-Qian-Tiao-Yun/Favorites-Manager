@@ -7,6 +7,18 @@ interface ElectronAPI {
   setItem(key: string, value: string): void
   removeItem(key: string): void
   flush(): void
+  /** 通过主进程抓取网页（桌面网络直连，无 CORS），用于封面提取 */
+  fetchPage(url: string): Promise<{
+    ok: boolean
+    status?: number
+    contentType?: string
+    body?: string
+    /** 跟随重定向后的最终地址 */
+    finalUrl?: string
+    error?: string
+  }>
+  /** 本地图片代理地址前缀（空字符串 = 服务未就绪） */
+  imageBase?: () => string
 }
 
 interface Window {

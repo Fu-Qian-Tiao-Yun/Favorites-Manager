@@ -22,6 +22,15 @@ export function isElectronEnv(): boolean {
   return typeof window !== 'undefined' && 'electronAPI' in window
 }
 
+/** 是否运行在 Capacitor 原生容器（Android App）中，而不是普通浏览器 */
+function isCapacitorNative(): boolean {
+  if (typeof window === 'undefined') return false
+  const cap = (window as unknown as {
+    Capacitor?: { isNativePlatform?: () => boolean }
+  }).Capacitor
+  return typeof cap?.isNativePlatform === 'function' && cap.isNativePlatform()
+}
+
 /**
  * 返回封面提取 API 的基地址。
  * - 浏览器 / Capacitor Webview（http(s) 页面）：用同源相对路径，
@@ -38,7 +47,9 @@ export function apiBase(): string {
     proto === 'ionic:' ||
     proto === 'file:' ||
     proto === 'capacitor-electron:' ||
-    isElectronEnv()
+    isElectronEnv() ||
+    // Android App 的页面来自 https://localhost，相对路径没有后端
+    isCapacitorNative()
   ) {
     return PRODUCTION_SITE
   }

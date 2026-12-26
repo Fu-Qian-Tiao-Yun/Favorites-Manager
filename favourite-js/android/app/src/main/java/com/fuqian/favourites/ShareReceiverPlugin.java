@@ -36,7 +36,8 @@ public class ShareReceiverPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        JSObject share = extractShare(bridge.getIntents().get(0));
+        Intent launchIntent = getActivity() != null ? getActivity().getIntent() : null;
+        JSObject share = extractShare(launchIntent);
         if (share != null) {
             pendingShare = share;
         }
