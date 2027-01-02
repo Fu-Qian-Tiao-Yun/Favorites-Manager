@@ -1,4 +1,4 @@
-import { useState, useRef, type CSSProperties } from 'react'
+import { useState, useRef, memo, type CSSProperties } from 'react'
 import { Card, Typography, Tag, Button, Dropdown, Tooltip, Modal, Input, message } from 'antd'
 import { 
   LinkOutlined, 
@@ -16,7 +16,7 @@ import {
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { Item, setItemPassword, removeItemPassword, incrementItemClicks } from '../core/database'
-import { useUIStore } from '../stores/uiStore'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
 import { isItemUnlocked, setItemUnlocked, verifyPassword, hashPassword, generateSalt } from '../utils/password'
 import { getPresetCover, isGradientCover, isPresetCover, proxiedCoverUrl } from '../utils/presetCovers'
 import { highlightText } from '../utils/highlight'
@@ -38,7 +38,7 @@ interface ItemCardProps {
   searchQuery?: string
 }
 
-export default function ItemCard({ 
+function ItemCard({ 
   item, 
   onEdit, 
   onDelete,
@@ -50,7 +50,8 @@ export default function ItemCard({
   searchQuery = ''
 }: ItemCardProps) {
   const { t } = useTranslation()
-  const { darkMode, themeColor } = useUIStore()
+  const { darkMode } = useUIStore()
+  const themeColor = useAccentColor()
 
   const [showUnlockModal, setShowUnlockModal] = useState(false)
   const [showSetPasswordModal, setShowSetPasswordModal] = useState(false)
@@ -295,6 +296,7 @@ export default function ItemCard({
   return (
     <>
        <Card
+          className="item-card"
           style={{
             background: darkMode ? '#262626' : '#fff',
             borderColor: isLocked ? themeColor : highlighted ? themeColor : (darkMode ? '#3d3d3d' : '#e8e8e8'),
@@ -307,11 +309,21 @@ export default function ItemCard({
             opacity: isLocked ? 0.8 : 1,
             width: '100%', // Fill its grid cell (responsive)
             height: '100%', // Stretch to the grid row so cards in a row match
-            display: 'flex',
-            flexDirection: 'column',
+            minHeight: '16rem',
+            position: 'relative',
+            overflow: 'hidden',
             '--hl-color': themeColor,
           } as CSSProperties}
-         styles={{ body: { padding: 0 } }} // Remove default padding to customize layout
+         styles={{
+           body: {
+             padding: 0,
+             height: '100%',
+             position: 'relative',
+             display: 'flex',
+             flexDirection: 'column',
+             justifyContent: 'flex-end',
+           },
+         }} // Remove default padding to customize layout
          onClick={() => {
            if (isMenuActionRef.current) {
              isMenuActionRef.current = false
@@ -322,10 +334,11 @@ export default function ItemCard({
            }
          }}
        >
-            {/* Cover Area (16:9 ratio) */}
+            {/* Top: cover image, shown clearly (not covered by the glass panel) */}
             <div style={{ 
-              width: '100%', 
-              height: 'var(--item-cover-h, 8.4375rem)', 
+              position: 'relative',
+              flex: 1,
+              minHeight: 0,
               background: coverBackground,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
@@ -333,9 +346,6 @@ export default function ItemCard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              position: 'relative',
-              borderTopLeftRadius: 12,
-              borderTopRightRadius: 12,
               overflow: 'hidden'
             }}>
             {/* Locate badge (jumped from mind map) */}
@@ -344,7 +354,7 @@ export default function ItemCard({
                 style={{
                   position: 'absolute',
                   top: '0.5rem',
-                  left: '0.5rem',
+                  right: '0.5rem',
                   zIndex: 20,
                   background: themeColor,
                   color: '#fff',
@@ -391,8 +401,8 @@ export default function ItemCard({
                <div
                  style={{
                    position: 'absolute',
-                   bottom: '0.75rem',
-                   right: '0.75rem',
+                   top: '0.5rem',
+                   right: '0.5rem',
                    width: '1.5rem',
                    height: '1.5rem',
                    borderRadius: '50%',
@@ -400,6 +410,7 @@ export default function ItemCard({
                    display: 'flex',
                    alignItems: 'center',
                    justifyContent: 'center',
+                   zIndex: 3,
                  }}
                >
                  {isLocked ? (
@@ -410,22 +421,54 @@ export default function ItemCard({
                </div>
              )}
 
-             {/* Tags: small pills overlaid at the bottom-left of the cover */}
+             {/* Tags: small pills overlaid at the top-left of the cover */}
              {!isLocked && (
-               <div style={{ position: 'absolute', left: '0.5rem', bottom: '0.5rem', maxWidth: '75%' }}>
+               <div style={{ position: 'absolute', left: '0.5rem', top: highlighted ? '2.25rem' : '0.5rem', maxWidth: '75%' }}>
                  <TagPills tags={item.tags || []} highlight={searchQuery} variant="cover" max={3} />
                </div>
              )}
            </div>
            
-           {/* Information Area */}
+           {/* Bottom: frosted glass panel. Its background is the same cover image
+               shown again, blurred and tinted. The text area is capped under half
+               of the card height. */}
            <div style={{ 
-             flex: 1, 
-             padding: '0.75rem', 
+             position: 'relative',
+             zIndex: 2,
+             flexShrink: 0,
+             maxHeight: '50%',
+             padding: '0.625rem 0.75rem', 
              overflow: 'hidden',
              display: 'flex',
-             flexDirection: 'column'
+             flexDirection: 'column',
+             borderTop: `1px solid ${darkMode ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.6)'}`,
            }}>
+             {/* Repeated cover image behind the glass */}
+             <div
+               aria-hidden
+               style={{
+                 position: 'absolute',
+                 inset: 0,
+                 background: coverBackground,
+                 backgroundSize: 'cover',
+                 backgroundPosition: 'center',
+                 backgroundRepeat: 'no-repeat',
+                 filter: 'blur(10px)',
+                 transform: 'scale(1.15)',
+                 pointerEvents: 'none',
+               }}
+             />
+             {/* Light tint so the text stays readable */}
+             <div
+               aria-hidden
+               style={{
+                 position: 'absolute',
+                 inset: 0,
+                 background: darkMode ? 'rgba(20, 20, 20, 0.66)' : 'rgba(255, 255, 255, 0.72)',
+                 pointerEvents: 'none',
+               }}
+             />
+             <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.25rem' }}>
                <Paragraph
                  ellipsis={{ rows: 1 }}
@@ -434,7 +477,10 @@ export default function ItemCard({
                    color: darkMode ? '#fff' : '#333',
                    fontWeight: 500,
                    fontSize: '0.875rem',
-                   flex: 1
+                   flex: 1,
+                   minWidth: 0,
+                   wordBreak: 'break-word',
+                   overflowWrap: 'anywhere'
                  }}
                  >
                    {isLocked ? t('item_locked') : highlightText(item.title || item.url || t('untitled'), searchQuery)}
@@ -471,52 +517,17 @@ export default function ItemCard({
                )}
              </div>
  
-             <div
-               className="item-card-detail"
-               style={{ 
-                 flex: 1, 
-                 marginTop: 'auto',
-                 minHeight: 40
-               }}
-             >
-               {!isLocked && (
-                 <>
-                   <Text 
-                     type="secondary" 
-                     ellipsis
-                     style={{ 
-                       fontSize: '0.75rem', 
-                       display: 'block', 
-                       marginBottom: '0.125rem',
-                       color: darkMode ? '#888' : '#999'
-                     }}
-                   >
-                     {highlightText(item.url || '', searchQuery)}
-                   </Text>
- 
-                   <Text 
-                     type="secondary" 
-                     style={{ 
-                       fontSize: '0.6875rem', 
-                       display: 'block', 
-                       marginBottom: '0.125rem',
-                       color: darkMode ? '#666' : '#bbb'
-                     }}
-                   >
-                     {new Date(item.created_at).toLocaleString()}
-                   </Text>
-                 </>
-               )}
-             </div>
              
-             {/* Action Buttons - Bottom */}
+             {/* Action Buttons - Bottom (names show when there is room, icons only on narrow screens) */}
              <div style={{ 
                display: 'flex', 
                justifyContent: 'space-between', 
                alignItems: 'center',
-               marginTop: '0.5rem'
+               flexWrap: 'wrap',
+               gap: '0.25rem',
+               marginTop: '0.375rem'
              }}>
-               <div style={{ display: 'flex', gap: '0.25rem' }}>
+               <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
                  <Tooltip title={isLocked ? t('unlock') : (item.item_type === 'link' ? t('open_link') : t('open_file'))}>
                    <Button
                      size="small"
@@ -525,7 +536,11 @@ export default function ItemCard({
                        e.stopPropagation()
                        handleOpen()
                      }}
-                   />
+                   >
+                     <span className="item-action-label">
+                       {isLocked ? t('unlock') : (item.item_type === 'link' ? t('open_link') : t('open_file'))}
+                     </span>
+                   </Button>
                  </Tooltip>
                  
                  <Tooltip title={t('copy_path')}>
@@ -536,7 +551,9 @@ export default function ItemCard({
                        e.stopPropagation()
                        handleCopyPath()
                      }}
-                   />
+                   >
+                     <span className="item-action-label">{t('copy_path')}</span>
+                   </Button>
                  </Tooltip>
                </div>
                
@@ -549,9 +566,12 @@ export default function ItemCard({
                        e.stopPropagation()
                        handleViewSummary()
                      }}
-                   />
+                   >
+                     <span className="item-action-label">{t('view_details')}</span>
+                   </Button>
                  </Tooltip>
                )}
+             </div>
              </div>
            </div>
          </Card>
@@ -694,3 +714,6 @@ export default function ItemCard({
       </>
   )
 }
+
+// 收藏项多时避免无关的卡片重复渲染
+export default memo(ItemCard)

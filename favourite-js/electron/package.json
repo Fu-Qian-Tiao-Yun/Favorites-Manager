@@ -1,7 +1,7 @@
 {
   "name": "app-electron",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Electron platform project for 收藏管理器.",
   "main": "build/main.js",
   "scripts": {

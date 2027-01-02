@@ -1,5 +1,5 @@
 import { Typography, Card, Descriptions, Collapse } from 'antd'
-import { GithubOutlined, QuestionCircleOutlined } from '@ant-design/icons'
+import { GithubOutlined, QuestionCircleOutlined, InfoCircleOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 
 const { Title, Text, Paragraph, Link } = Typography
@@ -22,7 +22,7 @@ export default function AboutPage() {
 
   return (
     <div style={{ maxWidth: 800, margin: '0 auto' }}>
-      <Title level={2}>ℹ️ {t('about_title')}</Title>
+      <Title level={2}><InfoCircleOutlined /> {t('about_title')}</Title>
 
       <Card>
         <div style={{ textAlign: 'center', marginBottom: '2rem' }}>
@@ -51,7 +51,7 @@ export default function AboutPage() {
 
         <Descriptions column={1} bordered>
           <Descriptions.Item label={t('version')}>
-            v1.0.1
+            v1.0.2
           </Descriptions.Item>
           <Descriptions.Item label={t('license')}>
             MIT License
@@ -75,12 +75,6 @@ export default function AboutPage() {
               children: <Paragraph style={{ marginBottom: 0, whiteSpace: 'pre-wrap' }}>{item.content}</Paragraph>,
             }))}
           />
-        </div>
-
-        <div style={{ marginTop: '2rem', textAlign: 'center' }}>
-          <Text type="secondary">
-            {t('footer_text')}
-          </Text>
         </div>
       </Card>
     </div>

@@ -68,6 +68,22 @@ body {
   min-height: 100vh;
 }
 
+/* Long titles must wrap inside their container instead of overflowing */
+.ant-typography,
+.ant-modal-title,
+.ant-card-head-title {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* Ellipsis paragraphs (folder / item cards): long unbroken strings wrap
+   within the clamped lines instead of pushing past the card edge */
+.ant-typography-ellipsis {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
 #root {
   width: 100%;
   min-height: 100vh;
@@ -183,6 +199,63 @@ body {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* ===== Item card action button labels ===== */
+/* Show button names only when the card has enough room; otherwise icons only */
+.item-card {
+  container-type: inline-size;
+  container-name: item-card;
+}
+
+.item-action-label {
+  display: none;
+}
+
+@container item-card (min-width: 250px) {
+  .item-action-label {
+    display: inline;
+  }
+}
+
+/* Very narrow screens: keep icons only, drop the characters */
+@media (max-width: 480px) {
+  .item-action-label {
+    display: none !important;
+  }
+}
+
+/* ===== Mind map ===== */
+.mind-node {
+  transition:
+    left 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    top 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.3s ease;
+}
+
+.mind-node-enter {
+  animation: mind-node-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mind-node-enter {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.55); }
+  to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.mind-node-float {
+  animation-name: mind-float;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+@keyframes mind-float {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(var(--fx, 4px), var(--fy, 3px)) rotate(var(--fr, 1deg)); }
+  50% { transform: translate(calc(var(--fx, 4px) * -0.6), calc(var(--fy, 3px) * 0.8)) rotate(calc(var(--fr, 1deg) * -1)); }
+  75% { transform: translate(calc(var(--fx, 4px) * 0.5), calc(var(--fy, 3px) * -0.7)) rotate(calc(var(--fr, 1deg) * 0.5)); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
 /* ===== Item highlight (jump from mind map) ===== */
 @keyframes item-highlight-pulse {
   0%, 100% {
@@ -194,3 +267,437 @@ body {
     transform: scale(1.02);
   }
 }
+
+/* ===== 2027 羊年贺新春特别主题 ===== */
+/* 主色：中国红；辅色：金黄；其余为点缀色（青绿、橙、白） */
+.festive-theme {
+  --festive-red: #b3121f;
+  --festive-red-deep: #7a0c16;
+  --festive-red-bright: #e23b2e;
+  --festive-gold: #f7d774;
+  --festive-yellow: #ffd166;
+  --festive-jade: #2e8b6f;
+  --festive-orange: #ff9f43;
+}
+
+.festive-theme.light-theme,
+.festive-theme.dark-theme {
+  min-height: 100vh;
+  color: #fff7e6;
+  background-color: #9e101c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23F7D774' stroke-width='2' opacity='0.15'%3E%3Ccircle cx='34' cy='34' r='10'/%3E%3Crect x='30' y='30' width='8' height='8'/%3E%3Cpath d='M96 40c8-10 22-8 24 4 10 0 14 10 6 16-10 6-30 2-30-8 0-6 6-8 10-4'/%3E%3Ccircle cx='120' cy='112' r='9'/%3E%3Crect x='116' y='108' width='8' height='8'/%3E%3Cpath d='M20 110c6-8 16-6 18 3 8 0 10 8 4 12-8 5-22 2-22-6 0-4 4-6 8-3'/%3E%3C/g%3E%3Cg fill='%23F7D774' opacity='0.14'%3E%3Ccircle cx='76' cy='88' r='2.5'/%3E%3Ccircle cx='72' cy='80' r='2'/%3E%3Ccircle cx='80' cy='80' r='2'/%3E%3Ccircle cx='70' cy='90' r='2'/%3E%3Ccircle cx='82' cy='90' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 0%, #d21e2c 0%, #9e101c 55%, #7a0c16 100%);
+  background-size: 160px 160px, 100% 100%;
+  background-attachment: fixed, fixed;
+}
+
+.festive-theme.dark-theme.light-theme { /* no-op safeguard */ }
+
+.festive-theme .ant-layout {
+  background: transparent !important;
+}
+
+.festive-theme .app-header {
+  background: linear-gradient(90deg, #8f0d18 0%, #c8102e 50%, #8f0d18 100%) !important;
+  border-bottom: 1px solid rgba(247, 215, 116, 0.55) !important;
+  box-shadow: 0 4px 22px rgba(50, 0, 0, 0.45) !important;
+}
+
+.festive-theme .app-header .ant-typography,
+.festive-theme .app-header .ant-btn {
+  color: #fff3d6 !important;
+}
+
+.festive-theme .app-header .ant-btn:hover {
+  color: #ffd166 !important;
+  background: rgba(247, 215, 116, 0.12) !important;
+}
+
+.festive-theme .app-footer {
+  background: rgba(90, 8, 16, 0.9) !important;
+  color: #f7d774 !important;
+  border-top: 1px solid rgba(247, 215, 116, 0.35) !important;
+  position: relative;
+  z-index: 101;
+}
+
+/* 首页 / 收藏项页的固定工具栏：半透明红底 + 金色描边 */
+.festive-theme .home-sticky,
+.festive-theme .items-toolbar {
+  background: rgba(110, 10, 20, 0.97) !important;
+  border-bottom: 1px solid rgba(247, 215, 116, 0.45) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.festive-theme .home-sticky .ant-typography,
+.festive-theme .items-toolbar .ant-typography {
+  color: #fff3d6 !important;
+}
+
+.festive-theme .home-sticky .ant-typography-secondary,
+.festive-theme .items-toolbar .ant-typography-secondary {
+  color: #f7d774 !important;
+}
+
+.festive-theme .home-sticky .ant-btn:not(.ant-btn-primary),
+.festive-theme .items-toolbar .ant-btn:not(.ant-btn-primary):not(.ant-btn-dangerous) {
+  color: #fff3d6 !important;
+  border-color: rgba(247, 215, 116, 0.5) !important;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* 卡片：金色细描边 + 柔和红金阴影 */
+.festive-theme .ant-card {
+  border-color: rgba(247, 215, 116, 0.55) !important;
+  box-shadow: 0 4px 18px rgba(60, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 209, 102, 0.18);
+}
+
+.festive-theme .ant-card-head {
+  border-bottom-color: rgba(247, 215, 116, 0.35) !important;
+}
+
+.festive-theme .ant-btn-primary {
+  background: linear-gradient(135deg, #e23b2e, #c8102e) !important;
+  border-color: #f7d774 !important;
+  color: #fff7e6 !important;
+  box-shadow: 0 2px 8px rgba(80, 0, 0, 0.35);
+}
+
+.festive-theme .ant-btn-primary:hover {
+  background: linear-gradient(135deg, #ff5a45, #e01b32) !important;
+}
+
+.festive-theme .ant-input,
+.festive-theme .ant-select-selector {
+  border-color: rgba(247, 215, 116, 0.45) !important;
+}
+
+.festive-theme .ant-tag {
+  border-radius: 999px;
+}
+
+.festive-theme .ant-empty-description {
+  color: #f7d774 !important;
+}
+
+/* 顶部吉祥云纹装饰带 */
+.festive-decor {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1001;
+  overflow: hidden;
+}
+
+.festive-lantern {
+  position: absolute;
+  /* 挂在顶栏下方，始终可见并置顶 */
+  top: var(--app-header-h);
+  pointer-events: auto;
+  cursor: pointer;
+  transform-origin: 50% 0;
+  animation: festive-sway 4.2s ease-in-out infinite;
+  filter: drop-shadow(0 6px 10px rgba(40, 0, 0, 0.45));
+}
+
+/* 普通页面：灯笼向内靠，位于标题右侧和搜索框左侧之间 */
+.festive-lantern-left { left: 18%; }
+.festive-lantern-right { right: 26%; animation-delay: -1.8s; }
+
+/* 收藏项页：保持在左右边缘，并下移到页面工具栏遮罩下方 */
+.festive-decor-items .festive-lantern-left { left: max(1.25rem, 5%); }
+.festive-decor-items .festive-lantern-right { right: max(1.25rem, 5%); }
+.festive-decor-items .festive-lantern { top: calc(var(--app-header-h) + 1.75rem); }
+.festive-decor-items .festive-cloud-band { top: calc(var(--app-header-h) + 1.5rem); }
+
+@keyframes festive-sway {
+  0%, 100% { transform: rotate(-3.5deg); }
+  50% { transform: rotate(3.5deg); }
+}
+
+.festive-cloud-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--app-header-h) - 6px);
+  width: 100%;
+  height: 44px;
+  opacity: 0.65;
+}
+
+.festive-ram {
+  position: absolute;
+  right: 10px;
+  bottom: 50px;
+  opacity: 0.34;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+  animation: festive-breathe 6s ease-in-out infinite;
+}
+
+@keyframes festive-breathe {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+.festive-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffe08a;
+  box-shadow: 0 0 10px 2px rgba(255, 224, 138, 0.85);
+  animation: festive-float 6s ease-in-out infinite;
+}
+
+@keyframes festive-float {
+  0%, 100% { transform: translateY(0) scale(1); opacity: 0.3; }
+  50% { transform: translateY(-20px) scale(1.35); opacity: 0.95; }
+}
+
+.festive-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f7d774, #ffb84d);
+  color: #8a0d18 !important;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .festive-lantern-right { display: none; }
+  .festive-lantern-left { width: 58px; height: 110px; left: 14%; }
+  .festive-decor-items .festive-lantern-left { left: 0.75rem; }
+  .festive-decor-items .festive-lantern { top: calc(var(--app-header-h) + 0.9rem); }
+  .festive-decor-items .festive-cloud-band { top: calc(var(--app-header-h) + 0.75rem); }
+  .festive-ram { width: 110px; height: 110px; bottom: 44px; opacity: 0.26; }
+  .festive-badge { display: none; }
+}
+
+/* ===== 贺新春主题：卡片与页面背景装饰 ===== */
+.festive-theme {
+  --festive-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23C8102E' stroke-width='2' opacity='0.10'%3E%3Ccircle cx='30' cy='30' r='9'/%3E%3Crect x='26' y='26' width='8' height='8'/%3E%3Cpath d='M84 34c7-9 19-7 21 4 9 0 12 9 5 14-9 5-26 2-26-7 0-5 5-7 9-4'/%3E%3Ccircle cx='106' cy='98' r='8'/%3E%3Crect x='102' y='94' width='8' height='8'/%3E%3Cpath d='M18 96c5-7 14-5 16 3 7 0 9 7 3 10-7 4-19 1-19-5 0-4 4-5 7-3'/%3E%3C/g%3E%3Cg fill='%23C8102E' opacity='0.10'%3E%3Ccircle cx='66' cy='78' r='2.4'/%3E%3Ccircle cx='62' cy='71' r='1.8'/%3E%3Ccircle cx='70' cy='71' r='1.8'/%3E%3Ccircle cx='61' cy='80' r='1.8'/%3E%3Ccircle cx='71' cy='80' r='1.8'/%3E%3C/g%3E%3C/svg%3E");
+  --festive-corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23C8102E' stroke-width='3' stroke-linecap='round' opacity='0.28'%3E%3Cpath d='M120 18c-18 2-30 10-36 24-4 10-2 20 8 24 8 3 15-3 13-10-1-5-7-7-11-4'/%3E%3Cpath d='M120 42c-12 1-20 7-24 16'/%3E%3Ccircle cx='96' cy='62' r='3' fill='%23C8102E' stroke='none'/%3E%3Ccircle cx='108' cy='58' r='2.4' fill='%23C8102E' stroke='none'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* 收藏项页（全屏固定容器）：铺上与主题一致的红色底纹，避免透出底层页面 */
+.festive-theme .page-fixed {
+  background-color: #9e101c !important;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23F7D774' stroke-width='2' opacity='0.15'%3E%3Ccircle cx='34' cy='34' r='10'/%3E%3Crect x='30' y='30' width='8' height='8'/%3E%3Cpath d='M96 40c8-10 22-8 24 4 10 0 14 10 6 16-10 6-30 2-30-8 0-6 6-8 10-4'/%3E%3Ccircle cx='120' cy='112' r='9'/%3E%3Crect x='116' y='108' width='8' height='8'/%3E%3Cpath d='M20 110c6-8 16-6 18 3 8 0 10 8 4 12-8 5-22 2-22-6 0-4 4-6 8-3'/%3E%3C/g%3E%3Cg fill='%23F7D774' opacity='0.14'%3E%3Ccircle cx='76' cy='88' r='2.5'/%3E%3Ccircle cx='72' cy='80' r='2'/%3E%3Ccircle cx='80' cy='80' r='2'/%3E%3Ccircle cx='70' cy='90' r='2'/%3E%3Ccircle cx='82' cy='90' r='2'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 0%, #d21e2c 0%, #9e101c 55%, #7a0c16 100%) !important;
+  background-size: 160px 160px, 100% 100% !important;
+  background-attachment: fixed, fixed;
+}
+
+.festive-theme.dark-theme .page-fixed {
+  background-color: #3a0a10 !important;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23F7D774' stroke-width='2' opacity='0.10'%3E%3Ccircle cx='34' cy='34' r='10'/%3E%3Crect x='30' y='30' width='8' height='8'/%3E%3Cpath d='M96 40c8-10 22-8 24 4 10 0 14 10 6 16-10 6-30 2-30-8 0-6 6-8 10-4'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 0%, #6d0d16 0%, #3a0a10 60%, #24060a 100%) !important;
+  background-size: 160px 160px, 100% 100% !important;
+  background-attachment: fixed, fixed;
+}
+
+/* 所有卡片：暖金底色 + 祥云铜钱暗纹 + 金边 */
+.festive-theme .ant-card {
+  position: relative;
+  overflow: hidden;
+  background-color: #fff7e6 !important;
+  background-image:
+    linear-gradient(155deg, rgba(255, 251, 241, 0.96), rgba(255, 235, 205, 0.96)),
+    var(--festive-pattern) !important;
+  background-size: cover, 140px 140px !important;
+  border-color: rgba(247, 215, 116, 0.75) !important;
+  box-shadow: 0 6px 20px rgba(60, 0, 0, 0.28), inset 0 0 0 1px rgba(255, 209, 102, 0.35) !important;
+}
+
+/* 收藏夹卡片右上角祥云角花 */
+.festive-theme .folder-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 92px;
+  height: 92px;
+  background: var(--festive-corner) no-repeat top right / contain;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.festive-theme .folder-card .ant-card-body {
+  position: relative;
+  z-index: 1;
+}
+
+.festive-theme .folder-card:hover {
+  border-color: #C8102E !important;
+  box-shadow: 0 8px 26px rgba(120, 0, 0, 0.35), 0 0 0 2px rgba(247, 215, 116, 0.55) !important;
+}
+
+/* 最近收藏 / 历史收藏馆的小卡片 */
+.festive-theme .mini-card {
+  background-color: #fff7e6 !important;
+  background-image: linear-gradient(160deg, rgba(255, 251, 241, 0.96), rgba(255, 235, 205, 0.96)), var(--festive-pattern) !important;
+  background-size: cover, 120px 120px !important;
+  border-color: rgba(247, 215, 116, 0.8) !important;
+  box-shadow: 0 4px 14px rgba(60, 0, 0, 0.25);
+}
+
+.festive-theme .mini-card:hover {
+  border-color: #C8102E !important;
+  box-shadow: 0 6px 18px rgba(120, 0, 0, 0.35);
+}
+
+/* 首页分区标题（红底上改为米白/金黄） */
+.festive-theme .home-sections .home-section-title {
+  color: #fff3d6 !important;
+}
+
+.festive-theme .home-sections .ant-btn {
+  color: #f7d774 !important;
+  border-color: rgba(247, 215, 116, 0.55) !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 深色模式下的贺新春卡片：深红底 + 金边 */
+.festive-theme.dark-theme {
+  background-color: #3a0a10;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23F7D774' stroke-width='2' opacity='0.10'%3E%3Ccircle cx='34' cy='34' r='10'/%3E%3Crect x='30' y='30' width='8' height='8'/%3E%3Cpath d='M96 40c8-10 22-8 24 4 10 0 14 10 6 16-10 6-30 2-30-8 0-6 6-8 10-4'/%3E%3Ccircle cx='120' cy='112' r='9'/%3E%3Crect x='116' y='108' width='8' height='8'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(circle at 50% 0%, #6d0d16 0%, #3a0a10 60%, #24060a 100%);
+  background-size: 160px 160px, 100% 100%;
+  background-attachment: fixed, fixed;
+}
+
+.festive-theme.dark-theme .ant-card {
+  background-color: #3a1114 !important;
+  background-image:
+    linear-gradient(155deg, rgba(62, 18, 22, 0.96), rgba(44, 10, 13, 0.96)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23F7D774' stroke-width='2' opacity='0.12'%3E%3Ccircle cx='30' cy='30' r='9'/%3E%3Crect x='26' y='26' width='8' height='8'/%3E%3Cpath d='M84 34c7-9 19-7 21 4 9 0 12 9 5 14-9 5-26 2-26-7 0-5 5-7 9-4'/%3E%3Ccircle cx='106' cy='98' r='8'/%3E%3Crect x='102' y='94' width='8' height='8'/%3E%3C/g%3E%3C/svg%3E") !important;
+  background-size: cover, 140px 140px !important;
+  border-color: rgba(247, 215, 116, 0.55) !important;
+}
+
+.festive-theme.dark-theme .mini-card {
+  background-color: #3a1114 !important;
+  background-image: linear-gradient(160deg, rgba(62, 18, 22, 0.96), rgba(44, 10, 13, 0.96)) !important;
+  border-color: rgba(247, 215, 116, 0.6) !important;
+}
+
+.festive-theme.dark-theme .folder-card::after {
+  filter: none;
+  opacity: 0.65;
+}
+
+/* 弹窗、下拉菜单和选择面板也统一成暖金样式 */
+.festive-theme .ant-modal-content,
+.festive-theme .ant-modal-header {
+  background-color: #fff7e6 !important;
+  background-image: linear-gradient(155deg, rgba(255, 251, 241, 0.97), rgba(255, 236, 207, 0.97)) !important;
+}
+
+.festive-theme .ant-modal-content {
+  border: 1px solid rgba(247, 215, 116, 0.8);
+  box-shadow: 0 12px 36px rgba(60, 0, 0, 0.35) !important;
+}
+
+.festive-theme .ant-modal-title,
+.festive-theme .ant-modal-header .ant-typography {
+  color: #8f0d18 !important;
+}
+
+.festive-theme .ant-dropdown-menu,
+.festive-theme .ant-select-dropdown,
+.festive-theme .ant-picker-dropdown .ant-picker-panel-container {
+  background-color: #fff7e6 !important;
+  border: 1px solid rgba(247, 215, 116, 0.7);
+  box-shadow: 0 8px 24px rgba(60, 0, 0, 0.28) !important;
+}
+
+.festive-theme .ant-dropdown-menu-item:hover,
+.festive-theme .ant-select-item-option-active {
+  background-color: rgba(247, 215, 116, 0.35) !important;
+}
+
+/* 标签、徽标用红金/青绿点缀 */
+.festive-theme .ant-tag:not(.ant-tag-blue):not(.ant-tag-green) {
+  background: rgba(247, 215, 116, 0.35);
+  border-color: rgba(200, 16, 46, 0.35);
+  color: #8f0d18;
+}
+
+.festive-theme .ant-tag-blue {
+  background: rgba(200, 16, 46, 0.12);
+  border-color: rgba(200, 16, 46, 0.35);
+  color: #b3121f;
+}
+
+.festive-theme .ant-tag-green {
+  background: rgba(46, 139, 111, 0.14);
+  border-color: rgba(46, 139, 111, 0.35);
+  color: #23705a;
+}
+
+/* 卡片上的次要文字统一暖色调 */
+.festive-theme .ant-card .ant-typography-secondary {
+  color: #9a6b4a !important;
+}
+
+.festive-theme.dark-theme .ant-card .ant-typography-secondary {
+  color: #e6c99a !important;
+}
+
+/* ===== 贺新春点击彩蛋：元宝 / 红包 / 铜钱雨 ===== */
+.festive-rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.festive-drop {
+  position: absolute;
+  top: 0;
+  display: block;
+  will-change: transform, opacity;
+  /* 起始位置在屏幕上方之外，延迟期间也保持隐藏 */
+  transform: translate3d(0, -20vh, 0);
+  opacity: 0;
+  animation-name: festive-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.55, 0.5, 1);
+  animation-fill-mode: both;
+  filter: drop-shadow(0 4px 6px rgba(60, 0, 0, 0.3));
+}
+
+@keyframes festive-fall {
+  0% {
+    transform: translate3d(0, -20vh, 0) rotate(0deg);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift, 0px), 115vh, 0) rotate(var(--rot, 360deg));
+    opacity: 0.9;
+  }
+}
+
+/* 卡片较多时跳过屏幕外内容的渲染，加快首屏显示 */
+.item-grid-cell,
+.folder-grid-cell {
+  content-visibility: auto;
+}
+.item-grid-cell { contain-intrinsic-size: 280px 300px; }
+.folder-grid-cell { contain-intrinsic-size: 180px 230px; }

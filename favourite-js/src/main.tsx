@@ -6,17 +6,19 @@ import './index.css'
 import './i18n'
 import { initDatabase } from './core/database'
 
-// Initialize database before rendering
-initDatabase().then(() => {
-  console.log('Database initialized successfully')
-  
-  ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode>
-      <BrowserRouter>
-        <App />
-      </BrowserRouter>
-    </React.StrictMode>,
-  )
-}).catch((err) => {
-  console.error('Failed to initialize database:', err)
-})
+// Render the app shell immediately so the page appears first.
+// Data is initialized and parsed afterwards (pages load their data in useEffect).
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </React.StrictMode>,
+)
+
+// Initialize storage after the first render; every DB call also self-initializes.
+setTimeout(() => {
+  initDatabase()
+    .then(() => console.log('Database initialized successfully'))
+    .catch((err) => console.error('Failed to initialize database:', err))
+}, 0)

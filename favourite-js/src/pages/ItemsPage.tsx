@@ -1,4 +1,4 @@
-import { Tooltip, Typography, Button, Input, Space, Dropdown, Empty, Spin, Checkbox, message, Upload, Modal, Grid } from 'antd'
+import { Tooltip, Typography, Button, Input, Space, Dropdown, Empty, Spin, Checkbox, message, Upload, Modal, Grid, Select } from 'antd'
 import type { MenuProps } from 'antd'
 import { 
   ArrowLeftOutlined,
@@ -8,20 +8,24 @@ import {
   FilterOutlined,
   ClearOutlined,
   UploadOutlined,
-  FolderOpenOutlined,
+  FolderOutlined,
   InboxOutlined,
-  ApartmentOutlined
+  ApartmentOutlined,
+  AppstoreOutlined,
+  TagsOutlined
 } from '@ant-design/icons'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { useDBStore } from '../stores/dbStore'
 import { useUIStore } from '../stores/uiStore'
 import ItemCard from '../components/ItemCard'
 import ItemDialog from '../components/ItemDialog'
 import SummaryViewer from '../components/SummaryViewer'
 import MindMapView from '../components/MindMapView'
+import TagSelector from '../components/TagSelector'
 import { Item } from '../core/database'
+import { compressImageFile, isImageFile } from '../utils/imageFile'
 import type { UploadProps } from 'antd'
 
 const { Title, Text } = Typography
@@ -43,6 +47,8 @@ export default function ItemsPage() {
     updateItem,
     removeItem,
     removeItems,
+    updateItemsCategory,
+    addTagsToItems,
     setCurrentFolder
   } = useDBStore()
   const { darkMode, language } = useUIStore()
@@ -68,13 +74,28 @@ export default function ItemsPage() {
   // Item jumped to from the mind map: { id, ts } - ts guarantees a fresh
   // effect run even when the same item is clicked again
   const [highlightedItem, setHighlightedItem] = useState<{ id: number; ts: number } | null>(null)
+  // 批量修改分类 / 批量添加标签
+  const [batchCategoryOpen, setBatchCategoryOpen] = useState(false)
+  const [batchCategory, setBatchCategory] = useState<string>('')
+  const [batchTagsOpen, setBatchTagsOpen] = useState(false)
+  const [batchTags, setBatchTags] = useState<string[]>([])
+  // 渐进渲染：先显示一屏卡片，其余在滚动到底部时分批显示
+  const PAGE_SIZE = 24
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+  const loadMoreRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
     if (folderId) {
       loadItems(folderId)
     }
     loadFolders()
   }, [folderId, loadItems, loadFolders])
+
+  // 搜索 / 分类筛选变化时回到第一批
+  useEffect(() => {
+    setVisibleCount(PAGE_SIZE)
+  }, [searchQuery, filterCategory])
 
   // Jump-to-item from the mind map: switch to list view, scroll to the card
   // and auto-clear the highlight after a short while
@@ -91,11 +112,6 @@ export default function ItemsPage() {
     }
   }, [viewMode, highlightedItem])
 
-  const handleMindMapItemClick = (item: Item) => {
-    setViewMode('list')
-    setHighlightedItem({ id: item.id, ts: Date.now() })
-  }
-
   const categories: string[] = [...new Set(items.map(item => item.category).filter((cat): cat is string => !!cat))]
 
   const filteredItems = items.filter(item => {
@@ -111,6 +127,20 @@ export default function ItemsPage() {
     return matchesSearch && matchesCategory
   })
 
+  // 滚动到列表底部时再追加下一批卡片
+  useEffect(() => {
+    if (viewMode !== 'list') return
+    const sentinel = loadMoreRef.current
+    if (!sentinel) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setVisibleCount(prev => (prev < filteredItems.length ? Math.min(prev + PAGE_SIZE, filteredItems.length) : prev))
+      }
+    }, { rootMargin: '200px' })
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [viewMode, filteredItems.length, visibleCount])
+
   const handleBack = () => {
     navigate(-1)
   }
@@ -120,22 +150,22 @@ export default function ItemsPage() {
     setDialogOpen(true)
   }
 
-  const handleEditItem = (item: Item) => {
+  const handleEditItem = useCallback((item: Item) => {
     setEditingItem(item)
     setDialogOpen(true)
-  }
+  }, [])
 
-  const handleDeleteItem = async (item: Item) => {
+  const handleDeleteItem = useCallback(async (item: Item) => {
     if (window.confirm(t('delete_item_confirm'))) {
       await removeItem(item.id)
       message.success(t('success_delete'))
     }
-  }
+  }, [removeItem, t])
 
-  const handleViewSummary = (item: Item) => {
+  const handleViewSummary = useCallback((item: Item) => {
     setViewingSummaryItem(item)
     setSummaryViewerOpen(true)
-  }
+  }, [])
 
     const handleSubmit = async (data: {
       itemType: 'link' | 'file'
@@ -176,13 +206,18 @@ export default function ItemsPage() {
       }
     }
 
-  const handleSelectItem = (item: Item) => {
+  const handleSelectItem = useCallback((item: Item) => {
     setSelectedItems(prev => 
       prev.includes(item.id)
         ? prev.filter(id => id !== item.id)
         : [...prev, item.id]
     )
-  }
+  }, [])
+
+  const handleMindMapItemClick = useCallback((item: Item) => {
+    setViewMode('list')
+    setHighlightedItem({ id: item.id, ts: Date.now() })
+  }, [])
 
   const handleBulkDelete = async () => {
     if (selectedItems.length === 0) {
@@ -201,6 +236,23 @@ export default function ItemsPage() {
     setSelectedItems([])
   }
 
+  const handleBatchCategory = async () => {
+    if (selectedItems.length === 0) return
+    await updateItemsCategory(selectedItems, batchCategory)
+    setBatchCategoryOpen(false)
+    setSelectedItems([])
+    message.success(t('batch_category_done', { count: selectedItems.length }))
+  }
+
+  const handleBatchTags = async () => {
+    if (selectedItems.length === 0 || batchTags.length === 0) return
+    await addTagsToItems(selectedItems, batchTags)
+    setBatchTagsOpen(false)
+    setBatchTags([])
+    setSelectedItems([])
+    message.success(t('batch_tags_done', { count: selectedItems.length }))
+  }
+
   const handleDrop = useCallback(async (files: FileList | null) => {
     if (!files || !folderId) return
 
@@ -209,14 +261,24 @@ export default function ItemsPage() {
 
     for (const file of fileArray) {
       try {
+        // 图片类文件：自动用图片本身当作封面
+        let cover = ''
+        if (isImageFile(file)) {
+          try {
+            cover = await compressImageFile(file)
+          } catch {
+            cover = ''
+          }
+        }
         await addItem(
           folderId,
           'file',
           file.name,
           file.name,
           '',
+          cover,
           '',
-          file.type || ''
+          []
         )
         successCount++
       } catch (err) {
@@ -254,14 +316,24 @@ export default function ItemsPage() {
     beforeUpload: async (file) => {
       if (folderId) {
         try {
+          // 图片类文件：自动用图片本身当作封面
+          let cover = ''
+          if (isImageFile(file)) {
+            try {
+              cover = await compressImageFile(file)
+            } catch {
+              cover = ''
+            }
+          }
           await addItem(
             folderId,
             'file',
             file.name,
             file.name,
             '',
+            cover,
             '',
-            file.type || ''
+            []
           )
         } catch (err) {
           console.error('Failed to add file:', file.name, err)
@@ -326,6 +398,7 @@ export default function ItemsPage() {
 
       {/* Toolbar: fixed at the top of the items page, never scrolls away */}
       <div
+        className="items-toolbar"
         style={{
           flexShrink: 0,
           display: 'flex',
@@ -339,16 +412,16 @@ export default function ItemsPage() {
           zIndex: 10
         }}
       >
-        <Space size="middle">
+        <Space size="middle" style={{ minWidth: 0, maxWidth: '100%' }}>
           <Tooltip title={t('back')}>
             <Button
               icon={<ArrowLeftOutlined />}
               onClick={handleBack}
             />
           </Tooltip>
-          <div>
-            <Title level={3} style={{ margin: 0 }}>
-              📁 {currentFolderName}
+          <div style={{ minWidth: 0 }}>
+            <Title level={3} style={{ margin: 0, wordBreak: 'break-word', overflowWrap: 'anywhere' }}>
+              <FolderOutlined style={{ marginRight: 8 }} />{currentFolderName}
             </Title>
             <Text type="secondary">
               {filteredItems.length} {t('items')}
@@ -364,6 +437,24 @@ export default function ItemsPage() {
                 <Button 
                   icon={<ClearOutlined />} 
                   onClick={handleClearSelection}
+                />
+              </Tooltip>
+              <Tooltip title={t('batch_category')}>
+                <Button
+                  icon={<AppstoreOutlined />}
+                  onClick={() => {
+                    setBatchCategory('')
+                    setBatchCategoryOpen(true)
+                  }}
+                />
+              </Tooltip>
+              <Tooltip title={t('batch_tags')}>
+                <Button
+                  icon={<TagsOutlined />}
+                  onClick={() => {
+                    setBatchTags([])
+                    setBatchTagsOpen(true)
+                  }}
                 />
               </Tooltip>
               <Tooltip title={t('delete_selected')}>
@@ -522,8 +613,8 @@ export default function ItemsPage() {
                 gap: isMobile ? '0.75rem' : '1.5rem'
               }}
             >
-              {filteredItems.map(item => (
-                <div key={item.id} id={`item-card-${item.id}`} style={{ position: 'relative' }}>
+              {filteredItems.slice(0, visibleCount).map(item => (
+                <div key={item.id} id={`item-card-${item.id}`} className="item-grid-cell" style={{ position: 'relative' }}>
                   {selectedItems.includes(item.id) && (
                     <Checkbox
                       checked={selectedItems.includes(item.id)}
@@ -543,6 +634,15 @@ export default function ItemsPage() {
                   />
                 </div>
               ))}
+              {visibleCount < filteredItems.length && (
+                <div ref={loadMoreRef} style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '1rem' }}>
+                  <Button
+                    onClick={() => setVisibleCount(prev => Math.min(prev + PAGE_SIZE, filteredItems.length))}
+                  >
+                    {t('load_more')} ({visibleCount} / {filteredItems.length})
+                  </Button>
+                </div>
+              )}
             </div>
           )}
           {!loading && items.length > 0 && filteredItems.length === 0 && (
@@ -573,6 +673,47 @@ export default function ItemsPage() {
           setViewingSummaryItem(null)
         }}
       />
+
+      {/* 批量修改分类弹窗 */}
+      <Modal
+        title={t('batch_category_title', { count: selectedItems.length })}
+        open={batchCategoryOpen}
+        onCancel={() => setBatchCategoryOpen(false)}
+        onOk={handleBatchCategory}
+        okText={t('confirm')}
+        cancelText={t('cancel')}
+        width={420}
+      >
+        <Select
+          style={{ width: '100%' }}
+          placeholder={t('select_category')}
+          allowClear
+          value={batchCategory || undefined}
+          onChange={(value) => setBatchCategory(value || '')}
+          options={[
+            'Software', 'Programming', 'Design', 'Video',
+            'Music', 'Document', 'Image', 'Social', 'News',
+            'Shopping', 'Search', 'Education', 'Game', 'AI',
+            'Tool', 'Reading', 'Other',
+          ].map(cat => ({ label: t(`category_${cat.toLowerCase()}`) || cat, value: cat }))}
+        />
+      </Modal>
+
+      {/* 批量添加标签弹窗 */}
+      <Modal
+        title={t('batch_tags_title', { count: selectedItems.length })}
+        open={batchTagsOpen}
+        onCancel={() => { setBatchTagsOpen(false); setBatchTags([]) }}
+        onOk={handleBatchTags}
+        okText={t('confirm')}
+        cancelText={t('cancel')}
+        width={480}
+      >
+        <div style={{ marginBottom: 12 }}>
+          <Text type="secondary">{t('batch_tags_hint')}</Text>
+        </div>
+        <TagSelector value={batchTags} onChange={setBatchTags} />
+      </Modal>
 
       {/* Import Files Modal */}
       <Modal

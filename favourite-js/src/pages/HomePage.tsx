@@ -9,7 +9,10 @@ import {
   CheckSquareOutlined,
   BgColorsOutlined,
   TagsOutlined,
-  CloseOutlined
+  CloseOutlined,
+  FolderOutlined,
+  ClockCircleOutlined,
+  BankOutlined
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
@@ -217,13 +220,14 @@ export default function HomePage() {
       {/* Header Section: sticks below the app header so the search bar and
           add-folder button stay visible while the folder grid scrolls */}
       <div 
+        className="home-sticky"
         style={{ 
           position: 'sticky',
           top: 'var(--app-header-h)',
           zIndex: 10,
           background: darkMode ? '#1a1a1a' : '#f5f5f5',
-          padding: 'var(--page-pad) 0',
-          marginBottom: 8,
+          padding: 'var(--page-pad)',
+          margin: 'calc(var(--page-pad) * -1) calc(var(--page-pad) * -1) 8px',
           display: 'flex', 
           justifyContent: 'space-between', 
           alignItems: 'center',
@@ -233,7 +237,7 @@ export default function HomePage() {
       >
         <div>
           <Title level={3} style={{ margin: 0 }}>
-            📁 {t('Folders')}
+            <FolderOutlined style={{ marginRight: 8 }} />{t('Folders')}
           </Title>
           <Text type="secondary">
             {folders.length} {t('items')}
@@ -341,11 +345,11 @@ export default function HomePage() {
 
       {/* Recently added / history rows (horizontal scroll stays inside these rows) */}
       {(recentItems.length > 0 || historyItems.length > 0) && (
-        <div style={{ marginBottom: '1rem' }}>
+        <div className="home-sections" style={{ marginBottom: '1rem' }}>
           {recentItems.length > 0 && (
             <div style={{ marginBottom: '1.5rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <Title level={5} style={{ margin: 0 }}>🕘 {t('recent_favorites')}</Title>
+                <Title level={5} className="home-section-title" style={{ margin: 0 }}><ClockCircleOutlined style={{ marginRight: 8 }} />{t('recent_favorites')}</Title>
               </div>
               <div style={{ display: 'flex', gap: '0.75rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
                 {recentItems.map(item => (
@@ -358,7 +362,7 @@ export default function HomePage() {
           {historyItems.length > 0 && (
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                <Title level={5} style={{ margin: 0 }}>🏛️ {t('history_museum')}</Title>
+                <Title level={5} className="home-section-title" style={{ margin: 0 }}><BankOutlined style={{ marginRight: 8 }} />{t('history_museum')}</Title>
                 {historyPoolSize > historyItems.length && (
                   <Tooltip title={t('refresh')}>
                     <Button
@@ -423,7 +427,7 @@ export default function HomePage() {
           }}
         >
           {filteredFolders.map(folder => (
-            <div key={folder.id}>
+            <div key={folder.id} className="folder-grid-cell">
               <FolderCard 
                 folder={folder}
                 onPasswordChange={() => loadFolders()}

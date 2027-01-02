@@ -1,4 +1,4 @@
-# 收藏管理器 — favourite-js（v1.0.1）
+# 收藏管理器 — favourite-js（v1.0.2）
 
 项目主力版本，使用 React + TypeScript + Vite 构建，同一套前端代码打包为网页端、Windows 桌面端（Electron）和安卓端（Capacitor）。
 
@@ -34,7 +34,7 @@ NODE_USE_SYSTEM_CA=1 npm run pack
 
 输出在 `electron/dist/`：
 
-- `收藏管理器 Setup 1.0.1.exe`（安装包）
+- `收藏管理器 Setup 1.0.2.exe`（安装包）
 - `win-unpacked/收藏管理器.exe`（免安装版）
 
 需要调试时，用 `ELECTRON_DEBUG=1` 启动程序即可打开 DevTools。

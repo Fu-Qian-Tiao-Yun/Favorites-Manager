@@ -49,6 +49,29 @@ export default defineConfig({
         ipcMain.handle('fetch-page', async (_event: unknown, url: string) => mainFetchPage(url));
       }
 
+      // ------------------------------------------------------------------
+      // save-file-dialog: 导出数据时弹出系统保存窗口，让用户选择保存位置。
+      // ------------------------------------------------------------------
+      if (!ipcMain.listenerCount('save-file-dialog')) {
+        ipcMain.handle('save-file-dialog', async (_event: unknown, payload: { defaultName: string; content: string }) => {
+          const { dialog } = require('electron');
+          const fs = require('fs');
+          const win = BrowserWindow.getFocusedWindow();
+          const result = await dialog.showSaveDialog(win, {
+            defaultPath: payload?.defaultName || 'favourites-backup.json',
+            filters: [
+              { name: 'JSON', extensions: ['json'] },
+              { name: 'All Files', extensions: ['*'] },
+            ],
+          });
+          if (result.canceled || !result.filePath) {
+            return { saved: false };
+          }
+          fs.writeFileSync(result.filePath, payload?.content || '', 'utf-8');
+          return { saved: true, filePath: result.filePath };
+        });
+      }
+
       const win = new BrowserWindow(options);
       // 调试开关：设置环境变量 ELECTRON_DEBUG=1 后启动打包版，
       // 会自动打开 DevTools（生产构建默认禁用了 F12，方便排查问题）。

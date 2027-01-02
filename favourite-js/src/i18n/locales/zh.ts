@@ -8,6 +8,7 @@ const zh = {
   // Folders Page
   Folders: '收藏夹',
   folder_search_placeholder: '搜索收藏夹...',
+  folder_name_placeholder: '收藏夹名称...',
   batch_select_mode: '多选模式',
   batch_exit: '退出多选',
   batch_selected_count: '已选 {{count}} 项',
@@ -19,9 +20,9 @@ const zh = {
   batch_color_title: '为 {{count}} 个收藏夹设置图标颜色',
   batch_color_done: '已为 {{count}} 个收藏夹设置颜色',
   batch_tags: '编辑标签',
-  batch_tags_title: '为 {{count}} 个收藏夹添加标签',
-  batch_tags_hint: '选中的标签将追加到所选收藏夹（不覆盖已有标签）。',
-  batch_tags_done: '已为 {{count}} 个收藏夹添加标签',
+  batch_tags_title: '为 {{count}} 项添加标签',
+  batch_tags_hint: '选中的标签将追加到所选项目（不覆盖已有标签）。',
+  batch_tags_done: '已为 {{count}} 项添加标签',
   add_folder_btn: '添加收藏夹',
   add_folder: '添加收藏夹',
   recent_favorites: '最近收藏',
@@ -39,6 +40,7 @@ const zh = {
   no_items: '此收藏夹为空',
   located: '已定位',
   clear_selection: '清除选择',
+  load_more: '加载更多',
   no_selected: '未选择任何项',
   filter_all: '全部',
   folder_placeholder: '收藏夹',
@@ -74,6 +76,12 @@ const zh = {
   clear_all_hint: '清理的数据会移入回收站，保留 30 天后自动彻底删除。',
   trash_open: '回收站',
   trash_hint: '回收站中的数据保留 30 天，到期自动彻底清除。',
+  trash_folders: '收藏夹',
+  trash_items: '收藏项',
+  trash_item_restored: '已恢复「{{name}}」',
+  batch_category: '批量分类',
+  batch_category_title: '为 {{count}} 个收藏项更改分类',
+  batch_category_done: '已为 {{count}} 个收藏项更改分类',
   trash_empty_desc: '回收站是空的',
   trash_restore: '恢复',
   trash_restored: '已恢复「{{name}}」',
@@ -88,6 +96,9 @@ const zh = {
   custom_color_add: '自定义颜色',
   custom_color_hint: '点击右侧取色板选择任意颜色并回车确认；自定义颜色会保存在色板中（右键点击可移除）。',
   custom_color_remove_hint: '右键移除此自定义颜色',
+  festive_theme_title: '2027 羊年贺新春主题',
+  festive_theme_desc: '以中国红为主色、金黄为辅色，加入灯笼、祥云、铜钱纹与羊角剪纸等节日装饰。',
+  festive_badge: '2027 羊年',
   folder_icon_sync_title: '收藏夹图标同步主题色',
   folder_icon_sync_desc: '开启后收藏夹图标始终使用主题色；关闭后可在每个收藏夹的菜单中单独设置颜色。',
   folder_color_pick: '图标颜色',
@@ -105,8 +116,21 @@ const zh = {
   description: '一个现代化的收藏管理器，用于整理链接和文件',
   github_repo: 'GitHub 仓库',
   help_menu: '帮助',
-  help_whatsnew_q: 'v1.0.1 更新内容',
-  help_whatsnew_a: '本次更新：\n\n● 修复 B 站封面提取在 Cloudflare Pages 部署下不可用的问题\n● 手机端分享接口：在 B 站、抖音等应用中分享链接到「收藏管理器」，自动弹出收藏夹选择并预填添加窗口\n● 封面提取新增支持：YouTube、抖音、快手、Twitter/X、央视网\n● 类别自动识别改进：B 站视频不再误归为教育类\n● 界面图标替换为应用图标\n● GitHub 仓库链接修正\n● 主题色新增取色板，可自由添加自定义颜色\n● 收藏夹卡片图标颜色可自定义（设置中可开启/关闭自动同步主题色）\n● 收藏夹多选模式：批量删除、批量改色、批量编辑标签\n● 导出/导入数据功能，支持文件与粘贴导入\n● 一键清理：数据移入回收站，30 天内可恢复\n● 密码锁改为每次打开应用都需要输入',
+  help_whatsnew_q: 'v1.0.2 更新内容',
+  help_whatsnew_a: `本次更新：
+
+● 修复手机端标题溢出、分享添加收藏项失败、提示中 {{count}} 未替换等问题
+● 主题取色与收藏夹取色改为确认后生效，不再频繁刷新
+● 屏幕较窄时按钮自动隐藏文字，只保留图标
+● 电脑端导出数据可选择保存位置；手机端导出调用系统分享
+● 保存图片文件时自动用图片作封面，并压缩封面避免存储超限
+● 收藏项卡片改为整卡封面 + 重复封面的毛玻璃文字区，文字区不超过卡片一半
+● 思维导图改版：卡片样式、每级可折叠、气球式多层排布、悬停放大与游动动画
+● 收藏项支持批量修改分类、批量添加标签
+● 单独删除的收藏项也可在回收站恢复
+● 界面 emoji 图标全部替换为 SVG 图标
+● 新增 2027 羊年贺新春主题：红金配色、灯笼、祥云、羊角剪纸，点击灯笼掉落元宝、红包和铜钱
+● 性能优化：数据解析缓存、页面按需加载、卡片分批渐进渲染`,
   help_folder_q: '如何创建收藏夹？',
   help_folder_a: '在首页点击“添加收藏夹”，填写名称后保存即可。收藏夹可以重命名、删除，还可以设置密码保护。',
   help_item_q: '如何添加收藏项？',
@@ -139,7 +163,7 @@ const zh = {
   click_or_drag_files: '点击或拖拽文件到此区域上传',
   file_upload_hint: '支持单个或批量上传。严禁上传公司数据或其他禁止文件',
   file_added: '添加成功',
-  files_added: '成功添加 {count} 个文件',
+  files_added: '成功添加 {{count}} 个文件',
   filter_by_category: '按分类筛选',
   copy_path: '复制路径',
   path_copied: '路径已复制到剪贴板',
@@ -180,7 +204,7 @@ const zh = {
   password_removed: '密码移除成功',
   remove_password_confirm: '确定要移除密码保护吗？',
   folder_locked: '此收藏夹已加密，请输入密码访问。',
-  item_locked: '🔒 已加密',
+  item_locked: '已加密',
   forgot_password: '忘记密码？',
   forgot_password_warning: '这将移除所有密码保护。之后任何人都可以访问您的数据。确定继续？',
   password_protection: '密码保护',
@@ -233,7 +257,7 @@ const zh = {
   confirm_delete: '确认删除',
   delete_folder_confirm: '删除收藏夹会同时删除其中的所有收藏项，确定吗？',
   delete_item_confirm: '确定删除该收藏项吗？',
-  batch_delete_confirm: '确定删除 {count} 个收藏项吗？',
+  batch_delete_confirm: '确定删除 {{count}} 个收藏项吗？',
   
   // Success Messages
   success_add: '添加成功',
@@ -332,7 +356,7 @@ const zh = {
   help_add_content: '点击 + 添加收藏项 来添加新收藏。您可以添加链接 URL 或本地文件路径。',
   
   // Footer
-  footer_text: 'Made By FuQian',
+  footer_text: '',
 }
 
 export default zh
