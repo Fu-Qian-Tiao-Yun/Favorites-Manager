@@ -13,7 +13,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Folder, setFolderPassword, removeFolderPassword, setFolderColor } from '../core/database'
-import { useUIStore } from '../stores/uiStore'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
 import { isItemUnlocked, setItemUnlocked, verifyPassword, hashPassword, generateSalt } from '../utils/password'
 import { setFolderOpenCenter } from '../utils/pageTransition'
 import { highlightText } from '../utils/highlight'
@@ -50,7 +50,8 @@ export default function FolderCard({
 }: FolderCardProps) {
   const navigate = useNavigate()
   const { t } = useTranslation()
-  const { darkMode, themeColor, folderIconSyncTheme } = useUIStore()
+  const { darkMode, folderIconSyncTheme } = useUIStore()
+  const themeColor = useAccentColor()
 
   // 图标颜色：开启同步时用主题色，否则用收藏夹自定义色（无自定义时回退主题色）
   const iconColor = (!folderIconSyncTheme && folder.color) ? folder.color : themeColor
@@ -167,10 +168,33 @@ export default function FolderCard({
   const [showColorModal, setShowColorModal] = useState(false)
   // 弹窗内的草稿色值：确认时才写入，避免拖动取色器时反复刷新列表
   const [colorDraft, setColorDraft] = useState<string>(folder.color || themeColor)
+  // 取色面板的打开状态与面板内的临时颜色
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerColor, setPickerColor] = useState<string>(colorDraft)
+  const pickerColorRef = useRef(pickerColor)
 
   const handleOpenColorModal = () => {
-    setColorDraft(folder.color || themeColor)
+    const initial = folder.color || themeColor
+    setColorDraft(initial)
+    setPickerColor(initial)
+    pickerColorRef.current = initial
+    setPickerOpen(false)
     setShowColorModal(true)
+  }
+
+  // 点击空白区域关闭取色面板：保存选中的颜色，退回确认弹窗（不关闭弹窗）
+  const handlePickerOpenChange = (open: boolean) => {
+    setPickerOpen(open)
+    if (!open) {
+      setColorDraft(pickerColorRef.current)
+    }
+  }
+
+  const handlePickerChange = (value: any) => {
+    const hex = typeof value === 'string' ? value : value?.toHexString?.()
+    if (!hex) return
+    setPickerColor(hex)
+    pickerColorRef.current = hex
   }
 
   const handleConfirmColor = async () => {
@@ -211,6 +235,7 @@ export default function FolderCard({
   return (
     <>
       <Card
+        className="folder-card"
         hoverable={!isLocked}
         onClick={(e) => handleClick(e)}
         style={{
@@ -358,10 +383,13 @@ export default function FolderCard({
             ellipsis={{ rows: 2 }}
             style={{ 
               margin: 0, 
+              width: '100%',
               textAlign: 'center',
               color: darkMode ? '#fff' : '#333',
               fontWeight: 500,
-              fontSize: '0.875rem'
+              fontSize: '0.875rem',
+              wordBreak: 'break-word',
+              overflowWrap: 'anywhere'
             }}
           >
             {highlightText(folder.name, searchQuery)}
@@ -532,7 +560,7 @@ export default function FolderCard({
           </div>
         }
         open={showColorModal}
-        onCancel={() => setShowColorModal(false)}
+        onCancel={() => { setPickerOpen(false); setShowColorModal(false) }}
         onOk={handleConfirmColor}
         okText={t('confirm')}
         cancelText={t('cancel')}
@@ -556,11 +584,11 @@ export default function FolderCard({
           </div>
 
           <ColorPicker
-            value={colorDraft}
-            onChange={(value) => {
-              const hex = typeof value === 'string' ? value : value?.toHexString?.()
-              if (hex) setColorDraft(hex)
-            }}
+            open={pickerOpen}
+            onOpenChange={handlePickerOpenChange}
+            value={pickerOpen ? pickerColor : colorDraft}
+            onChange={handlePickerChange}
+            getPopupContainer={(trigger) => trigger.parentElement || document.body}
             disabledAlpha
             showText
           />

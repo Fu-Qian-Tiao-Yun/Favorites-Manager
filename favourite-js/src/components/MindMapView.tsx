@@ -1,26 +1,25 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button, Tooltip } from 'antd'
-import { ZoomInOutlined, ZoomOutOutlined, FullscreenOutlined } from '@ant-design/icons'
+import { ZoomInOutlined, ZoomOutOutlined, FullscreenOutlined, FileTextOutlined, LinkOutlined, FileOutlined, CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { Folder, Item } from '../core/database'
-import { useUIStore } from '../stores/uiStore'
-import TagPills from './TagPills'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
+import { highlightText } from '../utils/highlight'
+import { getPresetCover, isGradientCover, isPresetCover, proxiedCoverUrl } from '../utils/presetCovers'
 
 // Colors per the spec: folder red, category/type green, item blue + gray details
 const FOLDER_COLOR = '#F5222D'
 const GROUP_COLOR = '#52C41A'
 const ITEM_COLOR = '#1890FF'
 const DETAIL_COLOR = '#999999'
-const MATCH_COLOR = '#d48806'
 
-// Layout constants (radial: depth -> distance from the center)
-const LEVEL_GAP = 250
-const NODE_W = 210
-const BRANCH_H = 48
-const ITEM_H = 112
+// Compact layout constants (radial: depth -> distance from the center)
+const LEVEL_GAP = 112
 const PADDING = 24
-// Extra margin outside the node boxes (summary button room)
-const BUTTON_EXTRA = 32
+// Space outside the node boxes (summary button room)
+const BUTTON_EXTRA = 16
+// Minimum gap between adjacent item cards on the same ring
+const MIN_TANGENTIAL = 126
 
 type NodeKind = 'folder' | 'category' | 'type' | 'item'
 
@@ -31,12 +30,28 @@ const DEPTH_OF: Record<NodeKind, number> = {
   item: 3,
 }
 
+const widthFor = (kind: NodeKind): number => {
+  switch (kind) {
+    case 'folder': return 136
+    case 'category': return 104
+    case 'type': return 78
+    case 'item': return 124
+  }
+}
+
+const heightFor = (kind: NodeKind): number => {
+  switch (kind) {
+    case 'folder': return 40
+    case 'category': return 34
+    case 'type': return 30
+    case 'item': return 84
+  }
+}
+
 interface MindNode {
   id: string
   kind: NodeKind
   label: string
-  subLabel?: string
-  detail?: string
   item?: Item
   children: MindNode[]
   angle: number
@@ -51,38 +66,26 @@ interface MindMapViewProps {
   onItemClick?: (item: Item) => void
   /** Called when the summary button on an item node is clicked */
   onViewSummary?: (item: Item) => void
-  /** Current search query - highlights matched text and tags */
+  /** Current search query - highlights matched text */
   searchQuery?: string
 }
 
-const truncate = (text: string, max: number): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text
-
-/** Highlights query matches inside an SVG <text> via gold <tspan>s */
-const renderHighlighted = (text: string, query: string | undefined, max: number): ReactNode => {
-  const truncated = truncate(text, max)
-  const q = query?.trim().toLowerCase()
-  if (!q || !truncated.toLowerCase().includes(q)) return truncated
-
-  const lower = truncated.toLowerCase()
-  const parts: ReactNode[] = []
-  let i = 0
-  let idx = lower.indexOf(q)
-  while (idx !== -1) {
-    if (idx > i) parts.push(truncated.slice(i, idx))
-    parts.push(
-      <tspan key={`m-${idx}`} fill={MATCH_COLOR} fontWeight={700}>
-        {truncated.slice(idx, idx + q.length)}
-      </tspan>,
-    )
-    i = idx + q.length
-    idx = lower.indexOf(q, i)
+/** Small deterministic pseudo-random generator from a string seed */
+const seeded = (seed: string, salt: number): number => {
+  let h = 2166136261 ^ salt
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
   }
-  if (i < truncated.length) parts.push(truncated.slice(i))
-  return parts
+  return Math.abs(h % 10000) / 10000
 }
 
-const heightOf = (n: MindNode): number => (n.kind === 'item' ? ITEM_H : BRANCH_H)
+const exitKeyframes = `
+@keyframes mind-node-exit {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+}
+`
 
 export default function MindMapView({
   folder,
@@ -92,10 +95,14 @@ export default function MindMapView({
   searchQuery,
 }: MindMapViewProps) {
   const { t } = useTranslation()
-  const { darkMode, themeColor } = useUIStore()
+  const { darkMode } = useUIStore()
+  const themeColor = useAccentColor()
 
-  // "+N" popup state: which item's tags to show and where to anchor it
-  const [tagPopup, setTagPopup] = useState<{ item: Item; anchor: { x: number; y: number } } | null>(null)
+  // Collapsed branches: clicking a folder / category / type node toggles it
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
+  // Hovered card: scaled up like a balloon being picked
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
+
   // Zoom state for the view (0.1x - 3x)
   const [zoom, setZoom] = useState(1)
   // Fractional viewport center before a zoom, so the view stays anchored
@@ -250,10 +257,6 @@ export default function MindMapView({
             id: `item-${item.id}`,
             kind: 'item' as const,
             label: item.title || item.url || t('untitled'),
-            subLabel: item.url || undefined,
-            detail: item.category
-              ? `${t(`category_${item.category.toLowerCase()}`) || item.category} · ${new Date(item.created_at).toLocaleDateString()}`
-              : new Date(item.created_at).toLocaleDateString(),
             item,
             angle: 0,
             x: 0,
@@ -273,27 +276,32 @@ export default function MindMapView({
   const layout = useMemo(() => {
     if (!tree) return null
 
-    // Radial layout with compact branches: adjacent outermost cards (items)
-    // are spaced ~10° apart. If there are too many to fit a full circle the
-    // spacing is compressed, and the whole radius extends outward so the cards
-    // always keep a comfortable tangential gap. Internal nodes sit at the
-    // circular midpoint of their leaves, so each category/type branch hugs the
-    // same compact arc instead of spreading around the whole circle.
+    const isLeaf = (n: MindNode): boolean => n.children.length === 0 || collapsed.has(n.id)
+
+    // Count visible leaves; a collapsed node acts as one leaf
     let leafCount = 0
     const countLeaves = (n: MindNode): void => {
-      if (n.children.length === 0) leafCount++
+      if (isLeaf(n)) leafCount++
       else n.children.forEach(countLeaves)
     }
     countLeaves(tree)
     if (leafCount === 0) leafCount = 1
 
-    const BASE_STEP = (Math.PI * 7) / 180 // ~7° per branch
+    const BASE_STEP = (Math.PI * 16) / 180 // 16° per branch
     const step = Math.min(BASE_STEP, (2 * Math.PI) / leafCount)
     const span = (leafCount - 1) * step
     const startAngle = -Math.PI / 2 - span / 2 // fan centered at the top
-    // Extend the radius so adjacent item cards keep at least this tangential gap
-    const MIN_TANGENTIAL = 240
-    const itemRadius = Math.max(3 * LEVEL_GAP, MIN_TANGENTIAL / (2 * Math.sin(step / 2)))
+    // Balloon layers: leaves are spread over several concentric layers so the
+    // outer ball looks dense (layers inside layers). Adjacent leaves sit on
+    // different layers, so the same-layer angular gap is LAYERS times larger;
+    // the base radius only needs to fit the leaves of one layer.
+    const BALLOON_LAYERS = 4
+    const LAYER_STEP = 72
+    const BRANCH_SPREAD = 24
+    const perLayer = Math.max(1, Math.ceil(leafCount / BALLOON_LAYERS))
+    const sameLayerStep = Math.min(Math.PI, step * BALLOON_LAYERS)
+    const neededRadius = perLayer > 1 ? MIN_TANGENTIAL / (2 * Math.sin(sameLayerStep / 2)) : 0
+    const itemRadius = Math.max(3 * LEVEL_GAP, neededRadius)
     const radiusFor = (depth: number) => (itemRadius / 3) * depth
 
     const circularMean = (angles: number[]): number => {
@@ -308,7 +316,7 @@ export default function MindMapView({
 
     let leafIndex = 0
     const assignAngle = (n: MindNode): void => {
-      if (n.children.length === 0) {
+      if (isLeaf(n)) {
         n.angle = startAngle + leafIndex * step
         leafIndex++
         return
@@ -317,6 +325,21 @@ export default function MindMapView({
       n.angle = circularMean(n.children.map(c => c.angle))
     }
     assignAngle(tree)
+
+    // Balloon spread: leaf cards float outward across several layers at
+    // different distances, so they pack densely from the inner ring to the
+    // outer ring instead of all sitting on one circle.
+    const layerByLeaf = new Map<string, number>()
+    let layerSeq = 0
+    const setLayer = (n: MindNode): void => {
+      if (isLeaf(n)) {
+        layerByLeaf.set(n.id, layerSeq % BALLOON_LAYERS)
+        layerSeq++
+        return
+      }
+      n.children.forEach(setLayer)
+    }
+    setLayer(tree)
 
     // Point where the ray from (cx,cy) toward (tx,ty) exits the box
     const borderPoint = (cx: number, cy: number, hw: number, hh: number, tx: number, ty: number) => {
@@ -333,14 +356,22 @@ export default function MindMapView({
     const nodes: MindNode[] = []
     const edges: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
     const collect = (n: MindNode) => {
-      const radius = radiusFor(DEPTH_OF[n.kind])
+      const depth = DEPTH_OF[n.kind]
+      let radius = radiusFor(depth)
+      if (isLeaf(n) && depth > 0) {
+        const layer = layerByLeaf.get(n.id) ?? 0
+        radius += layer * LAYER_STEP + seeded(n.id, 9) * 10
+      } else if (depth > 0) {
+        radius += seeded(n.id, 9) * BRANCH_SPREAD
+      }
       n.x = Math.cos(n.angle) * radius
       n.y = Math.sin(n.angle) * radius
       nodes.push(n)
+      if (isLeaf(n)) return
       n.children.forEach(child => {
         collect(child) // resolve the child's position before clipping the edge
-        const p = borderPoint(n.x, n.y, NODE_W / 2, heightOf(n) / 2, child.x, child.y)
-        const c = borderPoint(child.x, child.y, NODE_W / 2, heightOf(child) / 2, n.x, n.y)
+        const p = borderPoint(n.x, n.y, widthFor(n.kind) / 2, heightFor(n.kind) / 2, child.x, child.y)
+        const c = borderPoint(child.x, child.y, widthFor(child.kind) / 2, heightFor(child.kind) / 2, n.x, n.y)
         edges.push({ x1: p.x, y1: p.y, x2: c.x, y2: c.y })
       })
     }
@@ -351,8 +382,8 @@ export default function MindMapView({
     let minY = Infinity
     let maxY = -Infinity
     for (const n of nodes) {
-      const hw = NODE_W / 2
-      const hh = heightOf(n) / 2
+      const hw = widthFor(n.kind) / 2
+      const hh = heightFor(n.kind) / 2
       minX = Math.min(minX, n.x - hw)
       maxX = Math.max(maxX, n.x + hw)
       minY = Math.min(minY, n.y - hh)
@@ -360,34 +391,103 @@ export default function MindMapView({
     }
     if (minX === Infinity) {
       minX = 0
-      maxX = NODE_W
+      maxX = 136
       minY = 0
-      maxY = BRANCH_H
+      maxY = 40
     }
     const margin = PADDING + BUTTON_EXTRA
+    const offsetX = margin - minX
+    const offsetY = margin - minY
+    nodes.forEach(n => {
+      n.x += offsetX
+      n.y += offsetY
+    })
+    edges.forEach(e => {
+      e.x1 += offsetX
+      e.y1 += offsetY
+      e.x2 += offsetX
+      e.y2 += offsetY
+    })
 
     return {
       nodes,
       edges,
-      offsetX: margin - minX,
-      offsetY: margin - minY,
       width: maxX - minX + margin * 2,
       height: maxY - minY + margin * 2,
     }
-  }, [tree])
+  }, [tree, collapsed])
+
+  // Keep recently hidden nodes around briefly so collapse fades out smoothly
+  const prevNodesRef = useRef<Array<{ id: string; kind: NodeKind; x: number; y: number }>>([])
+  const [exiting, setExiting] = useState<Array<{ id: string; kind: NodeKind; x: number; y: number }>>([])
+  useEffect(() => {
+    const current = layout?.nodes || []
+    const currentIds = new Set(current.map(n => n.id))
+    const gone = prevNodesRef.current.filter(n => !currentIds.has(n.id))
+    prevNodesRef.current = current.map(n => ({ id: n.id, kind: n.kind, x: n.x, y: n.y }))
+    if (gone.length === 0) return
+    setExiting(prev => [...prev.filter(p => !gone.some(g => g.id === p.id)), ...gone])
+    const timer = setTimeout(() => {
+      setExiting(prev => prev.filter(p => !gone.some(g => g.id === p.id)))
+    }, 420)
+    return () => clearTimeout(timer)
+  }, [layout])
 
   if (!tree || !layout) return null
 
   const nodeFill = darkMode ? '#262626' : '#ffffff'
   const edgeColor = darkMode ? '#595959' : '#d9d9d9'
+  const branchColor = (kind: NodeKind) => (kind === 'folder' ? FOLDER_COLOR : GROUP_COLOR)
 
   const handleItemOpen = (item: Item) => {
     if (Date.now() < suppressUntilRef.current) return
     onItemClick?.(item)
   }
 
+  const handleToggle = (id: string) => {
+    if (Date.now() < suppressUntilRef.current) return
+    setCollapsed(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const itemCoverStyle = (item: Item): CSSProperties => {
+    const preset = getPresetCover(item.cover_path)
+    if (isPresetCover(item.cover_path)) {
+      return { background: preset?.color || '#8C8C8C' }
+    }
+    if (isGradientCover(item.cover_path) && item.cover_path) {
+      return { background: item.cover_path }
+    }
+    if (item.cover_path) {
+      return { background: `url(${proxiedCoverUrl(item.cover_path)}) center/cover no-repeat` }
+    }
+    return { background: item.item_type === 'link' ? `${themeColor}20` : '#52c41a20' }
+  }
+
+  const floatStyle = (id: string): CSSProperties => {
+    const fx = 2 + seeded(id, 1) * 5
+    const fy = 2 + seeded(id, 2) * 5
+    const fr = 0.4 + seeded(id, 3) * 1.1
+    const dur = 4.2 + seeded(id, 4) * 3.5
+    const delay = seeded(id, 5) * 4
+    return {
+      width: '100%',
+      height: '100%',
+      animationDuration: `${dur.toFixed(2)}s`,
+      animationDelay: `-${delay.toFixed(2)}s`,
+      ['--fx' as string]: `${fx.toFixed(2)}px`,
+      ['--fy' as string]: `${fy.toFixed(2)}px`,
+      ['--fr' as string]: `${fr.toFixed(2)}deg`,
+    } as CSSProperties
+  }
+
   return (
     <div style={{ position: 'relative', height: '100%' }}>
+      <style>{exitKeyframes}</style>
       <div
         ref={scrollRef}
         onMouseDown={onMouseDown}
@@ -399,172 +499,259 @@ export default function MindMapView({
           userSelect: dragging ? 'none' : undefined,
         }}
       >
-      <svg
-        width={layout.width * zoom}
-        height={layout.height * zoom}
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        style={{ display: 'block' }}
-      >
-        {/* Connecting edges (center-to-center, clipped at the node borders) */}
-        {layout.edges.map((edge, index) => (
-          <line
-            key={`edge-${index}`}
-            x1={edge.x1 + layout.offsetX}
-            y1={edge.y1 + layout.offsetY}
-            x2={edge.x2 + layout.offsetX}
-            y2={edge.y2 + layout.offsetY}
-            stroke={edgeColor}
-            strokeWidth={1.5}
-          />
-        ))}
-
-        {/* Nodes */}
-        {layout.nodes.map(node => {
-          const cx = node.x + layout.offsetX
-          const cy = node.y + layout.offsetY
-          const color = node.kind === 'folder'
-            ? FOLDER_COLOR
-            : node.kind === 'item'
-              ? ITEM_COLOR
-              : GROUP_COLOR
-          const height = heightOf(node)
-          const isItem = node.kind === 'item'
-          const itemTags = isItem ? (node.item?.tags || []) : []
-          const shownTags = itemTags.slice(0, 2)
-          const hiddenTags = itemTags.length - shownTags.length
-
-          return (
-            <g
-              key={node.id}
-              transform={`translate(${cx - NODE_W / 2}, ${cy - height / 2})`}
-              onClick={isItem && node.item ? () => handleItemOpen(node.item!) : undefined}
-              style={{ cursor: dragging ? 'grabbing' : (isItem ? 'pointer' : 'default') }}
+        {/* Outer size follows the zoom so scrollbars match the scaled map */}
+        <div style={{ position: 'relative', width: layout.width * zoom, height: layout.height * zoom }}>
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              width: layout.width,
+              height: layout.height,
+              transform: `scale(${zoom})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            {/* Connecting edges */}
+            <svg
+              width={layout.width}
+              height={layout.height}
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
             >
-              <title>
-                {node.label}
-                {node.subLabel ? `\n${node.subLabel}` : ''}
-              </title>
-              <rect
-                width={NODE_W}
-                height={height}
-                rx={10}
-                fill={nodeFill}
-                stroke={color}
-                strokeWidth={2}
+              {layout.edges.map((edge, index) => {
+                const mx = (edge.x1 + edge.x2) / 2
+                return (
+                  <path
+                    key={`edge-${index}`}
+                    d={`M ${edge.x1} ${edge.y1} C ${mx} ${edge.y1}, ${mx} ${edge.y2}, ${edge.x2} ${edge.y2}`}
+                    fill="none"
+                    stroke={edgeColor}
+                    strokeWidth={1.5}
+                    strokeLinecap="round"
+                  />
+                )
+              })}
+            </svg>
+
+            {/* Exiting nodes: fade out smoothly when a branch collapses */}
+            {exiting.map(node => (
+              <div
+                key={`exit-${node.id}`}
+                style={{
+                  position: 'absolute',
+                  left: node.x,
+                  top: node.y,
+                  width: widthFor(node.kind),
+                  height: heightFor(node.kind),
+                  transform: 'translate(-50%, -50%) scale(0.5)',
+                  opacity: 0,
+                  borderRadius: node.kind === 'item' ? 10 : 14,
+                  border: `2px solid ${node.kind === 'item' ? ITEM_COLOR : branchColor(node.kind)}`,
+                  background: nodeFill,
+                  animation: 'mind-node-exit 0.35s ease forwards',
+                  pointerEvents: 'none',
+                }}
               />
-              {isItem ? (
-                <>
-                  <text x={12} y={24} fill={color} fontSize={13} fontWeight={600}>
-                    {renderHighlighted(node.label, searchQuery, 22)}
-                  </text>
-                  {node.subLabel && (
-                    <text x={12} y={44} fill={DETAIL_COLOR} fontSize={11}>
-                      {renderHighlighted(node.subLabel, searchQuery, 32)}
-                    </text>
-                  )}
-                  {node.detail && (
-                    <text x={12} y={62} fill={DETAIL_COLOR} fontSize={11}>
-                      {renderHighlighted(node.detail, searchQuery, 32)}
-                    </text>
-                  )}
+            ))}
 
-                  {/* Tags: up to 2 pills + a "+N" chip that opens the all-tags popup */}
-                  {itemTags.length > 0 && (
-                    <g>
-                      {shownTags.map((tag, i) => (
-                        <g key={tag} transform={`translate(${12 + i * 84}, 74)`}>
-                          <rect
-                            width={76}
-                            height={18}
-                            rx={9}
-                            fill={darkMode ? '#1f1f1f' : '#f5f5f5'}
-                            stroke={darkMode ? '#3d3d3d' : '#d9d9d9'}
-                            strokeWidth={1}
-                          />
-                          <text
-                            x={38}
-                            y={13}
-                            textAnchor="middle"
-                            fill={darkMode ? '#ccc' : '#666'}
-                            fontSize={10}
-                          >
-                            {renderHighlighted(tag, searchQuery, 10)}
-                          </text>
-                        </g>
-                      ))}
-                      {hiddenTags > 0 && (
-                        <g
-                          transform={`translate(${12 + shownTags.length * 84}, 74)`}
-                          style={{ cursor: 'pointer' }}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            if (Date.now() < suppressUntilRef.current) return
-                            const rect = (e.currentTarget as SVGGElement).getBoundingClientRect()
-                            setTagPopup({
-                              item: node.item!,
-                              anchor: { x: rect.left, y: rect.bottom },
-                            })
-                          }}
-                        >
-                          <title>{t('all_tags')}</title>
-                          <rect
-                            width={30}
-                            height={18}
-                            rx={9}
-                            fill={darkMode ? '#1f1f1f' : '#f5f5f5'}
-                            stroke={themeColor}
-                            strokeWidth={1}
-                          />
-                          <text
-                            x={15}
-                            y={13}
-                            textAnchor="middle"
-                            fill={themeColor}
-                            fontSize={10}
-                            fontWeight={600}
-                          >
-                            +{hiddenTags}
-                          </text>
-                        </g>
-                      )}
-                    </g>
-                  )}
-                </>
-              ) : (
-                <text x={12} y={height / 2 + 5} fill={color} fontSize={14} fontWeight={600}>
-                  {renderHighlighted(node.label, searchQuery, 26)}
-                </text>
-              )}
+            {/* Nodes */}
+            {layout.nodes.map(node => {
+              const isItem = node.kind === 'item'
+              const width = widthFor(node.kind)
+              const height = heightFor(node.kind)
+              const color = isItem ? ITEM_COLOR : branchColor(node.kind)
+              const hasChildren = node.children.length > 0
+              const isCollapsed = collapsed.has(node.id)
 
-              {/* Details button: outside the node box, on its right side */}
-              {isItem && node.item && onViewSummary && (
-                <g
-                  transform={`translate(${NODE_W + 8}, ${ITEM_H / 2 - 11})`}
-                  style={{ cursor: 'pointer' }}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (Date.now() < suppressUntilRef.current) return
-                    onViewSummary?.(node.item!)
+              return (
+                <div
+                  key={node.id}
+                  className="mind-node mind-node-enter"
+                  title={node.label}
+                  onClick={isItem && node.item ? () => handleItemOpen(node.item!) : () => handleToggle(node.id)}
+                  onMouseEnter={() => setHoveredId(node.id)}
+                  onMouseLeave={() => setHoveredId(prev => (prev === node.id ? null : prev))}
+                  style={{
+                    position: 'absolute',
+                    left: node.x,
+                    top: node.y,
+                    width,
+                    height,
+                    transform: 'translate(-50%, -50%)',
+                    zIndex: hoveredId === node.id ? 30 : (isItem ? 4 : 2),
+                    cursor: dragging ? 'grabbing' : (isItem ? 'pointer' : 'pointer'),
                   }}
                 >
-                  <title>{t('view_details')}</title>
-                  <rect
-                    width={22}
-                    height={22}
-                    rx={6}
-                    fill={nodeFill}
-                    stroke={DETAIL_COLOR}
-                    strokeWidth={1}
-                  />
-                  <text x={11} y={16} textAnchor="middle" fontSize={12}>
-                    📝
-                  </text>
-                </g>
-              )}
-            </g>
-          )
-        })}
-      </svg>
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      transform: hoveredId === node.id ? 'scale(1.15)' : 'scale(1)',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  >
+                  <div className="mind-node-float" style={floatStyle(node.id)}>
+                    {isItem && node.item ? (
+                      /* Item node: same style as the list item card, narrower, no action buttons,
+                         summary button moved inside the card at the bottom-right */
+                      <div
+                        style={{
+                          position: 'relative',
+                          width: '100%',
+                          height: '100%',
+                          borderRadius: 10,
+                          overflow: 'hidden',
+                          border: `1.5px solid ${color}`,
+                          background: darkMode ? '#262626' : '#ffffff',
+                          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.18)',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        <div
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            ...itemCoverStyle(node.item),
+                          }}
+                        >
+                          {(() => {
+                            const preset = getPresetCover(node.item.cover_path)
+                            if (isPresetCover(node.item.cover_path) && preset?.icon) {
+                              const CoverIcon = preset.icon
+                              return <CoverIcon style={{ fontSize: '1.75rem', color: 'rgba(255,255,255,0.92)' }} />
+                            }
+                            if (!node.item.cover_path || isGradientCover(node.item.cover_path)) {
+                              const TypeIcon = node.item.item_type === 'link' ? LinkOutlined : FileOutlined
+                              return (
+                                <TypeIcon
+                                  style={{
+                                    fontSize: '1.75rem',
+                                    color: isGradientCover(node.item.cover_path)
+                                      ? 'rgba(255,255,255,0.92)'
+                                      : (node.item.item_type === 'link' ? themeColor : '#52c41a'),
+                                  }}
+                                />
+                              )
+                            }
+                            return null
+                          })()}
+                        </div>
+
+                        {/* Frosted glass title area */}
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            zIndex: 2,
+                            padding: '0.3rem 0.375rem',
+                            minHeight: '2rem',
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            background: darkMode ? 'rgba(24, 24, 24, 0.78)' : 'rgba(255, 255, 255, 0.82)',
+                            backdropFilter: 'blur(8px)',
+                            WebkitBackdropFilter: 'blur(8px)',
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontSize: '0.6875rem',
+                              fontWeight: 600,
+                              lineHeight: 1.25,
+                              color: darkMode ? '#fff' : '#333',
+                              paddingRight: onViewSummary ? '1.4rem' : 0,
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              wordBreak: 'break-word',
+                              overflowWrap: 'anywhere',
+                            }}
+                          >
+                            {highlightText(node.label, searchQuery || '')}
+                          </div>
+                        </div>
+
+                        {/* Summary button: inside the card, bottom-right */}
+                        {onViewSummary && (
+                          <button
+                            title={t('view_details')}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (Date.now() < suppressUntilRef.current) return
+                              onViewSummary(node.item!)
+                            }}
+                            style={{
+                              position: 'absolute',
+                              right: 5,
+                              bottom: 5,
+                              zIndex: 3,
+                              width: 20,
+                              height: 20,
+                              padding: 0,
+                              borderRadius: 6,
+                              border: `1px solid ${themeColor}`,
+                              background: darkMode ? 'rgba(38, 38, 38, 0.9)' : 'rgba(255, 255, 255, 0.92)',
+                              color: themeColor,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 11,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <FileTextOutlined />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      /* Folder / category / type branch node */
+                      <div
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          borderRadius: node.kind === 'folder' ? 18 : 12,
+                          border: `2px solid ${color}`,
+                          background: nodeFill,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 4,
+                          padding: '0 6px',
+                          boxSizing: 'border-box',
+                          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.12)',
+                          color,
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: node.kind === 'folder' ? '0.75rem' : '0.6875rem',
+                            fontWeight: 600,
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {highlightText(node.label, searchQuery || '')}
+                        </span>
+                        {hasChildren && (
+                          <span style={{ fontSize: '0.5625rem', flexShrink: 0, color: DETAIL_COLOR, display: 'inline-flex' }}>
+                            {isCollapsed ? <CaretRightOutlined /> : <CaretDownOutlined />}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Zoom controls (floating, always visible) */}
@@ -596,19 +783,6 @@ export default function MindMapView({
           <Button size="small" icon={<FullscreenOutlined />} onClick={zoomToFit} />
         </Tooltip>
       </div>
-
-      {/* All-tags popup for the "+N" chip (HTML, anchored near the chip) */}
-      {tagPopup && (
-        <TagPills
-          tags={tagPopup.item.tags || []}
-          highlight={searchQuery}
-          variant="plain"
-          max={tagPopup.item.tags?.length || 0}
-          popupAnchor={tagPopup.anchor}
-          popupOpen
-          onPopupClose={() => setTagPopup(null)}
-        />
-      )}
     </div>
   )
 }

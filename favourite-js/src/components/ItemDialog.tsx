@@ -7,6 +7,7 @@ import type { UploadProps } from 'antd'
 import { autoRecognizeItem, extractCoverFromUrl } from '../utils/autoRecognize'
 import { PRESET_COVERS, getDefaultPresetCoverKey, isGradientCover, isImageCover, isPresetCover, presetCoverValue, proxiedCoverUrl } from '../utils/presetCovers'
 import TagSelector from './TagSelector'
+import { compressImageFile, isImageFile } from '../utils/imageFile'
 
 interface ItemDialogProps {
   open: boolean
@@ -57,16 +58,6 @@ export default function ItemDialog({
   // itself in a ref when the drag starts instead.
   const cropContainerRef = useRef<HTMLDivElement | null>(null)
    
-  // Helper function to convert File to base64 string
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-      reader.readAsDataURL(file)
-      reader.onload = () => resolve(reader.result as string)
-      reader.onerror = (err) => reject(err)
-    })
-  }
-  
   // Cropper event handlers
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault()
@@ -375,7 +366,21 @@ export default function ItemDialog({
     }
   }
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 图片类文件：自动把图片本身设为封面
+  const applyImageFileCover = async (file: File) => {
+    if (!isImageFile(file)) return
+    try {
+      const base64 = await compressImageFile(file)
+      form.setFieldsValue({ cover: base64 })
+      setCoverPreview(base64)
+      setCoverFile(file)
+      setCoverType('local')
+    } catch {
+      // 读取失败时忽略，用户仍可手动选择封面
+    }
+  }
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (files && files.length > 0) {
       const file = files[0]
@@ -383,15 +388,17 @@ export default function ItemDialog({
         url: file.name,
         title: file.name
       })
+      await applyImageFileCover(file)
     }
   }
 
   const uploadProps: UploadProps = {
-    beforeUpload: (file) => {
+    beforeUpload: async (file) => {
       form.setFieldsValue({
         url: file.name,
         title: file.name
       })
+      await applyImageFileCover(file)
       return false
     },
     maxCount: 1,
@@ -400,7 +407,7 @@ export default function ItemDialog({
   const coverUploadProps: UploadProps = {
     beforeUpload: async (file) => {
       try {
-        const base64 = await fileToBase64(file)
+        const base64 = await compressImageFile(file)
         setCoverPreview(base64)
         setCoverFile(file)
         // Also update the form field

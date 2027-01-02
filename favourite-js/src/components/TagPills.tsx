@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useUIStore } from '../stores/uiStore'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
 import { highlightText } from '../utils/highlight'
 
 const POPUP_W = 300
@@ -48,7 +48,8 @@ export default function TagPills({
   onPopupClose,
 }: TagPillsProps) {
   const { t } = useTranslation()
-  const { darkMode, themeColor } = useUIStore()
+  const { darkMode } = useUIStore()
+  const themeColor = useAccentColor()
   const [popup, setPopup] = useState<PopupState>({ open: false, anchor: { x: 0, y: 0 } })
 
   if (!tags || tags.length === 0) return null

@@ -9,6 +9,8 @@ import {
   updateItem,
   deleteItem,
   deleteItems,
+  updateItemsCategory,
+  addTagsToItems,
   searchItems,
   Folder,
   Item
@@ -51,6 +53,8 @@ interface DBState {
   ) => Promise<void>
   removeItem: (id: number) => Promise<void>
   removeItems: (ids: number[]) => Promise<void>
+  updateItemsCategory: (ids: number[], category: string) => Promise<void>
+  addTagsToItems: (ids: number[], tags: string[]) => Promise<void>
   searchItems: (query: string) => Promise<void>
   
   // State setters
@@ -184,6 +188,32 @@ export const useDBStore = create<DBState>((set, get) => ({
       }
     } catch (err) {
       set({ error: (err as Error).message, loading: false })
+    }
+  },
+  
+  updateItemsCategory: async (ids: number[], category: string) => {
+    try {
+      await updateItemsCategory(ids, category)
+      const folderId = get().currentFolderId
+      if (folderId) {
+        const items = await getItemsByFolder(folderId)
+        set({ items })
+      }
+    } catch (err) {
+      set({ error: (err as Error).message })
+    }
+  },
+
+  addTagsToItems: async (ids: number[], tags: string[]) => {
+    try {
+      await addTagsToItems(ids, tags)
+      const folderId = get().currentFolderId
+      if (folderId) {
+        const items = await getItemsByFolder(folderId)
+        set({ items })
+      }
+    } catch (err) {
+      set({ error: (err as Error).message })
     }
   },
   

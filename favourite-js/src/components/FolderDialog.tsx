@@ -70,7 +70,7 @@ export default function FolderDialog({
           ]}
         >
           <Input 
-            placeholder={t('folder_search_placeholder')}
+            placeholder={t('folder_name_placeholder')}
             autoFocus
           />
         </Form.Item>

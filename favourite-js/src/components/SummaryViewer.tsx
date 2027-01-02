@@ -79,7 +79,7 @@ export default function SummaryViewer({ item, open, onClose }: SummaryViewerProp
       {item.summary && (
         <div style={{ borderTop: '1px solid #e8e8e8', paddingTop: '1rem' }}>
           <Title level={5} style={{ marginBottom: '0.75rem' }}>
-            📝 {t('summary_content')}
+            <FileTextOutlined /> {t('summary_content')}
           </Title>
           <Paragraph
             style={{

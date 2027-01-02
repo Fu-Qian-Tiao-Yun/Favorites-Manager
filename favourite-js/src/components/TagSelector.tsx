@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Input, Modal, Tooltip, message } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { useUIStore } from '../stores/uiStore'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
 import { getAllTags, createTag, deleteTag } from '../core/database'
 
 interface TagSelectorProps {
@@ -21,7 +21,8 @@ interface TagSelectorProps {
  */
 export default function TagSelector({ value, onChange }: TagSelectorProps) {
   const { t } = useTranslation()
-  const { darkMode, themeColor } = useUIStore()
+  const { darkMode } = useUIStore()
+  const themeColor = useAccentColor()
 
   // Pool of all tags ever created (global)
   const [pool, setPool] = useState<string[]>([])

@@ -38,7 +38,9 @@ const STORAGE_KEYS = {
   NEXT_FOLDER_ID: 'favourite_next_folder_id',
   NEXT_ITEM_ID: 'favourite_next_item_id',
   /** 回收站：软删除的收藏夹（含 items），30 天后彻底清除 */
-  TRASH: 'favourite_trash'
+  TRASH: 'favourite_trash',
+  /** 回收站：单独删除的收藏项，30 天后彻底清除 */
+  TRASH_ITEMS: 'favourite_trash_items'
 }
 
 /** 回收站保留期（毫秒）：30 天 */
@@ -58,13 +60,43 @@ export interface TrashEntry {
   deleted_at: number
 }
 
+/** 回收站中单独删除的收藏项 */
+export interface TrashItemEntry {
+  item: Item
+  deleted_at: number
+}
+
+// 列表数据的内存缓存：避免每次读取都重新解析整段 JSON（收藏项多时开销很大）
+const listCache = new Map<string, { raw: string | null; value: unknown[] }>()
+
+function readArray<T = any>(key: string): T[] {
+  const raw = storage.getItem(key)
+  const hit = listCache.get(key)
+  if (hit && hit.raw === raw) return hit.value as T[]
+  let value: T[] = []
+  try {
+    const parsed = raw ? JSON.parse(raw) : []
+    if (Array.isArray(parsed)) value = parsed
+  } catch {
+    value = []
+  }
+  listCache.set(key, { raw, value })
+  return value
+}
+
+function writeArray(key: string, value: unknown[]): void {
+  const raw = JSON.stringify(value)
+  storage.setItem(key, raw)
+  listCache.set(key, { raw, value })
+}
+
 // Initialize storage with defaults if empty
 function initStorage(): void {
   if (!storage.getItem(STORAGE_KEYS.FOLDERS)) {
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify([]))
+    writeArray(STORAGE_KEYS.FOLDERS, [])
   }
   if (!storage.getItem(STORAGE_KEYS.ITEMS)) {
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify([]))
+    writeArray(STORAGE_KEYS.ITEMS, [])
   }
   if (!storage.getItem(STORAGE_KEYS.NEXT_FOLDER_ID)) {
     storage.setItem(STORAGE_KEYS.NEXT_FOLDER_ID, '1')
@@ -73,35 +105,35 @@ function initStorage(): void {
     storage.setItem(STORAGE_KEYS.NEXT_ITEM_ID, '1')
   }
   if (!storage.getItem(STORAGE_KEYS.TAGS)) {
-    storage.setItem(STORAGE_KEYS.TAGS, JSON.stringify([]))
+    writeArray(STORAGE_KEYS.TAGS, [])
   }
 }
 
 // Tag pool operations (global, shared by folders and items)
 export async function getAllTags(): Promise<string[]> {
   initStorage()
-  return JSON.parse(storage.getItem(STORAGE_KEYS.TAGS) || '[]')
+  return readArray(STORAGE_KEYS.TAGS)
 }
 
 export async function createTag(name: string): Promise<void> {
   initStorage()
   const trimmed = name.trim()
   if (!trimmed) return
-  const tags: string[] = JSON.parse(storage.getItem(STORAGE_KEYS.TAGS) || '[]')
+  const tags: string[] = readArray(STORAGE_KEYS.TAGS)
   if (!tags.includes(trimmed)) {
     tags.push(trimmed)
-    storage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(tags))
+    writeArray(STORAGE_KEYS.TAGS, tags)
   }
 }
 
 /** Removes a tag everywhere: from the pool, all folders and all items */
 export async function deleteTag(name: string): Promise<void> {
   initStorage()
-  const tags: string[] = JSON.parse(storage.getItem(STORAGE_KEYS.TAGS) || '[]')
-  storage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(tags.filter(t => t !== name)))
+  const tags: string[] = readArray(STORAGE_KEYS.TAGS)
+  writeArray(STORAGE_KEYS.TAGS, tags.filter(t => t !== name))
 
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   let changed = false
   for (const folder of folders) {
     if (folder.tags?.includes(name)) {
@@ -116,8 +148,8 @@ export async function deleteTag(name: string): Promise<void> {
     }
   }
   if (changed) {
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
+    writeArray(STORAGE_KEYS.ITEMS, items)
   }
 }
 
@@ -129,7 +161,7 @@ export async function initDatabase(): Promise<void> {
 // Folder operations
 export async function addFolder(name: string, tags: string[] = []): Promise<number> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   let nextId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_FOLDER_ID) || '1')
   
   const newFolder: Folder = {
@@ -141,7 +173,7 @@ export async function addFolder(name: string, tags: string[] = []): Promise<numb
   }
   
   folders.push(newFolder)
-  storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+  writeArray(STORAGE_KEYS.FOLDERS, folders)
   storage.setItem(STORAGE_KEYS.NEXT_FOLDER_ID, String(nextId + 1))
   
   return newFolder.id
@@ -149,13 +181,17 @@ export async function addFolder(name: string, tags: string[] = []): Promise<numb
 
 export async function getFolders(): Promise<Folder[]> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
-  // Add item count to each folder
+  // Add item count to each folder (single pass instead of F x I scans)
+  const counts = new Map<number, number>()
+  for (const item of items) {
+    counts.set(item.folder_id, (counts.get(item.folder_id) || 0) + 1)
+  }
   const foldersWithCount = folders.map(folder => ({
     ...folder,
-    item_count: items.filter(item => item.folder_id === folder.id).length
+    item_count: counts.get(folder.id) || 0
   }))
   
   // Sort by created_at descending
@@ -166,41 +202,41 @@ export async function getFolders(): Promise<Folder[]> {
 
 export async function renameFolder(id: number, name: string, tags?: string[]): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   
   const index = folders.findIndex(f => f.id === id)
   if (index !== -1) {
     folders[index].name = name
     if (tags !== undefined) folders[index].tags = tags
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
   }
 }
 
 /** 设置收藏夹卡片图标颜色（null = 恢复自动同步主题色） */
 export async function setFolderColor(id: number, color: string | null): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   const index = folders.findIndex(f => f.id === id)
   if (index !== -1) {
     folders[index].color = color
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
   }
 }
 
 /** 批量设置收藏夹颜色 */
 export async function setFoldersColor(ids: number[], color: string | null): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   for (const folder of folders) {
     if (ids.includes(folder.id)) folder.color = color
   }
-  storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+  writeArray(STORAGE_KEYS.FOLDERS, folders)
 }
 
 /** 批量给收藏夹追加标签（合并去重，不覆盖已有标签） */
 export async function addTagsToFolders(ids: number[], newTags: string[]): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   let changed = false
   for (const folder of folders) {
     if (!ids.includes(folder.id)) continue
@@ -210,18 +246,18 @@ export async function addTagsToFolders(ids: number[], newTags: string[]): Promis
       changed = true
     }
   }
-  if (changed) storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+  if (changed) writeArray(STORAGE_KEYS.FOLDERS, folders)
 }
 
 export async function deleteFolder(id: number): Promise<void> {
   initStorage()
-  let folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
-  let items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  let folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  let items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
   // 移入回收站（30 天内可恢复）
   const folder = folders.find(f => f.id === id)
   if (folder) {
-    const trash: TrashEntry[] = JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]')
+    const trash: TrashEntry[] = readArray(STORAGE_KEYS.TRASH)
     trash.push({
       originalFolderId: folder.id,
       name: folder.name,
@@ -233,15 +269,15 @@ export async function deleteFolder(id: number): Promise<void> {
       items: items.filter(item => item.folder_id === id),
       deleted_at: Date.now(),
     })
-    storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(trash))
+    writeArray(STORAGE_KEYS.TRASH, trash)
   }
   
   // Remove folder and its items
   folders = folders.filter(f => f.id !== id)
   items = items.filter(item => item.folder_id !== id)
   
-  storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+  writeArray(STORAGE_KEYS.FOLDERS, folders)
+  writeArray(STORAGE_KEYS.ITEMS, items)
 }
 
 // ── 回收站 ──────────────────────────────────────────────────────────────────
@@ -254,24 +290,24 @@ function purgeExpiredTrash(trash: TrashEntry[]): TrashEntry[] {
 /** 回收站列表（自动清除超过 30 天的条目） */
 export function getTrash(): TrashEntry[] {
   initStorage()
-  const trash: TrashEntry[] = JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]')
+  const trash: TrashEntry[] = readArray(STORAGE_KEYS.TRASH)
   const valid = purgeExpiredTrash(trash)
   if (valid.length !== trash.length) {
-    storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(valid))
+    writeArray(STORAGE_KEYS.TRASH, valid)
   }
-  return valid.sort((a, b) => b.deleted_at - a.deleted_at)
+  return [...valid].sort((a, b) => b.deleted_at - a.deleted_at)
 }
 
 /** 从回收站恢复收藏夹及其收藏项 */
 export function restoreFromTrash(originalFolderId: number): void {
   initStorage()
-  const trash: TrashEntry[] = JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]')
+  const trash: TrashEntry[] = readArray(STORAGE_KEYS.TRASH)
   const index = trash.findIndex(t => t.originalFolderId === originalFolderId)
   if (index === -1) return
   const entry = trash[index]
 
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   let nextFolderId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_FOLDER_ID) || '1')
   let nextItemId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_ITEM_ID) || '1')
 
@@ -292,26 +328,89 @@ export function restoreFromTrash(originalFolderId: number): void {
     items.push({ ...item, folder_id: newFolderId })
   }
 
-  storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+  writeArray(STORAGE_KEYS.FOLDERS, folders)
+  writeArray(STORAGE_KEYS.ITEMS, items)
   storage.setItem(STORAGE_KEYS.NEXT_FOLDER_ID, String(nextFolderId))
   storage.setItem(STORAGE_KEYS.NEXT_ITEM_ID, String(nextItemId))
 
   trash.splice(index, 1)
-  storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(trash))
+  writeArray(STORAGE_KEYS.TRASH, trash)
 }
 
 /** 彻底删除回收站中的单个条目 */
 export function purgeTrashEntry(originalFolderId: number): void {
   initStorage()
-  const trash: TrashEntry[] = JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]')
-  storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(trash.filter(t => t.originalFolderId !== originalFolderId)))
+  const trash: TrashEntry[] = readArray(STORAGE_KEYS.TRASH)
+  writeArray(STORAGE_KEYS.TRASH, trash.filter(t => t.originalFolderId !== originalFolderId))
 }
 
-/** 清空回收站 */
+// ── 回收站：单独删除的收藏项 ─────────────────────────────────────────────────
+
+function readItemTrash(): TrashItemEntry[] {
+  const trash: TrashItemEntry[] = readArray(STORAGE_KEYS.TRASH_ITEMS)
+  const valid = trash.filter(entry => entry.deleted_at > Date.now() - TRASH_RETENTION_MS)
+  if (valid.length !== trash.length) {
+    writeArray(STORAGE_KEYS.TRASH_ITEMS, valid)
+  }
+  return valid
+}
+
+/** 单独删除的收藏项回收站列表（自动清除超过 30 天的条目） */
+export function getItemTrash(): TrashItemEntry[] {
+  initStorage()
+  return [...readItemTrash()].sort((a, b) => b.deleted_at - a.deleted_at)
+}
+
+/** 从回收站恢复单个收藏项；原收藏夹不存在时会自动创建「已恢复」收藏夹 */
+export function restoreItemFromTrash(itemId: number): number | null {
+  initStorage()
+  const trash = readItemTrash()
+  const index = trash.findIndex(t => t.item.id === itemId)
+  if (index === -1) return null
+  const entry = trash[index]
+
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  let nextFolderId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_FOLDER_ID) || '1')
+  let nextItemId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_ITEM_ID) || '1')
+
+  let targetFolderId = entry.item.folder_id
+  if (!folders.some(f => f.id === targetFolderId)) {
+    targetFolderId = nextFolderId++
+    folders.push({
+      id: targetFolderId,
+      name: '已恢复',
+      created_at: new Date().toISOString(),
+      item_count: 0,
+      tags: [],
+      color: null,
+    })
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
+    storage.setItem(STORAGE_KEYS.NEXT_FOLDER_ID, String(nextFolderId))
+  }
+
+  const newItemId = items.some(i => i.id === entry.item.id) ? nextItemId++ : entry.item.id
+  items.push({ ...entry.item, id: newItemId, folder_id: targetFolderId })
+  writeArray(STORAGE_KEYS.ITEMS, items)
+  storage.setItem(STORAGE_KEYS.NEXT_ITEM_ID, String(nextItemId))
+
+  trash.splice(index, 1)
+  writeArray(STORAGE_KEYS.TRASH_ITEMS, trash)
+  return targetFolderId
+}
+
+/** 彻底删除回收站中的单个收藏项 */
+export function purgeItemTrashEntry(itemId: number): void {
+  initStorage()
+  const trash = readItemTrash()
+  writeArray(STORAGE_KEYS.TRASH_ITEMS, trash.filter(t => t.item.id !== itemId))
+}
+
+/** 清空回收站（收藏夹 + 单独的收藏项） */
 export function emptyTrash(): void {
   initStorage()
-  storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify([]))
+  writeArray(STORAGE_KEYS.TRASH, [])
+  writeArray(STORAGE_KEYS.TRASH_ITEMS, [])
 }
 
 // Item operations
@@ -326,7 +425,7 @@ export async function addItem(
   tags: string[] = []
 ): Promise<number> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   let nextId = parseInt(storage.getItem(STORAGE_KEYS.NEXT_ITEM_ID) || '1')
   
   const newItem: Item = {
@@ -344,7 +443,7 @@ export async function addItem(
   }
   
   items.push(newItem)
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+  writeArray(STORAGE_KEYS.ITEMS, items)
   storage.setItem(STORAGE_KEYS.NEXT_ITEM_ID, String(nextId + 1))
   
   return newItem.id
@@ -352,7 +451,7 @@ export async function addItem(
 
 export async function getItemsByFolder(folderId: number): Promise<Item[]> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
   return items
     .filter(item => item.folder_id === folderId)
@@ -362,13 +461,13 @@ export async function getItemsByFolder(folderId: number): Promise<Item[]> {
 /** All items across every folder */
 export async function getAllItems(): Promise<Item[]> {
   initStorage()
-  return JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  return readArray(STORAGE_KEYS.ITEMS)
 }
 
 /** The most recently added items (newest first) */
 export async function getRecentItems(limit = 10): Promise<Item[]> {
   const items = await getAllItems()
-  return items
+  return [...items]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     .slice(0, limit)
 }
@@ -379,7 +478,7 @@ export async function getRecentItems(limit = 10): Promise<Item[]> {
  */
 export async function getHistoryPool(): Promise<Item[]> {
   const items = await getAllItems()
-  return items.sort((a, b) =>
+  return [...items].sort((a, b) =>
     new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
       || (a.click_count || 0) - (b.click_count || 0)
       || a.id - b.id
@@ -389,11 +488,11 @@ export async function getHistoryPool(): Promise<Item[]> {
 /** Records that an item was opened (used by the history ranking) */
 export async function incrementItemClicks(id: number): Promise<void> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   const index = items.findIndex(i => i.id === id)
   if (index !== -1) {
     items[index].click_count = (items[index].click_count || 0) + 1
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+    writeArray(STORAGE_KEYS.ITEMS, items)
   }
 }
 
@@ -407,7 +506,7 @@ export async function updateItem(
   tags?: string[]
 ): Promise<void> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
   const index = items.findIndex(i => i.id === id)
   if (index !== -1) {
@@ -418,32 +517,72 @@ export async function updateItem(
     items[index].summary = summary || null
     if (tags !== undefined) items[index].tags = tags
     
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+    writeArray(STORAGE_KEYS.ITEMS, items)
   }
+}
+
+/** 把收藏项移入回收站（30 天内可恢复） */
+function moveItemsToTrash(ids: number[], items: Item[]): { remaining: Item[]; moved: Item[] } {
+  const moved = items.filter(i => ids.includes(i.id))
+  if (moved.length > 0) {
+    const trash = readItemTrash()
+    const now = Date.now()
+    for (const item of moved) {
+      trash.push({ item, deleted_at: now })
+    }
+    writeArray(STORAGE_KEYS.TRASH_ITEMS, trash)
+  }
+  return { remaining: items.filter(i => !ids.includes(i.id)), moved }
 }
 
 export async function deleteItem(id: number): Promise<void> {
   initStorage()
-  let items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
-  
-  items = items.filter(i => i.id !== id)
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  const { remaining } = moveItemsToTrash([id], items)
+  writeArray(STORAGE_KEYS.ITEMS, remaining)
 }
 
 export async function deleteItems(ids: number[]): Promise<void> {
   if (ids.length === 0) return
   
   initStorage()
-  let items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
-  
-  items = items.filter(i => !ids.includes(i.id))
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  const { remaining } = moveItemsToTrash(ids, items)
+  writeArray(STORAGE_KEYS.ITEMS, remaining)
+}
+
+/** 批量修改收藏项分类 */
+export async function updateItemsCategory(ids: number[], category: string): Promise<void> {
+  if (ids.length === 0) return
+  initStorage()
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  for (const item of items) {
+    if (ids.includes(item.id)) item.category = category || null
+  }
+  writeArray(STORAGE_KEYS.ITEMS, items)
+}
+
+/** 批量给收藏项追加标签（合并去重，不覆盖已有标签） */
+export async function addTagsToItems(ids: number[], newTags: string[]): Promise<void> {
+  if (ids.length === 0 || newTags.length === 0) return
+  initStorage()
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  let changed = false
+  for (const item of items) {
+    if (!ids.includes(item.id)) continue
+    const merged = [...new Set([...(item.tags || []), ...newTags])]
+    if (merged.length !== (item.tags || []).length) {
+      item.tags = merged
+      changed = true
+    }
+  }
+  if (changed) writeArray(STORAGE_KEYS.ITEMS, items)
 }
 
 // Search items
 export async function searchItems(folderId: number, query: string): Promise<Item[]> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   const lowerQuery = query.toLowerCase()
   
   return items
@@ -461,10 +600,11 @@ export async function searchItems(folderId: number, query: string): Promise<Item
 // Export/Import
 export function exportData(): string {
   return JSON.stringify({
-    folders: JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]'),
-    items: JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]'),
-    tags: JSON.parse(storage.getItem(STORAGE_KEYS.TAGS) || '[]'),
-    trash: JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]'),
+    folders: readArray(STORAGE_KEYS.FOLDERS),
+    items: readArray(STORAGE_KEYS.ITEMS),
+    tags: readArray(STORAGE_KEYS.TAGS),
+    trash: readArray(STORAGE_KEYS.TRASH),
+    trash_items: readArray(STORAGE_KEYS.TRASH_ITEMS),
     version: 1,
     exported_at: new Date().toISOString()
   })
@@ -474,11 +614,11 @@ export function importData(jsonString: string): void {
   const data = JSON.parse(jsonString)
   
   if (data.tags && Array.isArray(data.tags)) {
-    storage.setItem(STORAGE_KEYS.TAGS, JSON.stringify(data.tags))
+    writeArray(STORAGE_KEYS.TAGS, data.tags)
   }
   
   if (data.folders && Array.isArray(data.folders)) {
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(data.folders))
+    writeArray(STORAGE_KEYS.FOLDERS, data.folders)
     
     // Update next folder ID
     const maxFolderId = Math.max(...data.folders.map((f: Folder) => f.id), 0)
@@ -486,7 +626,7 @@ export function importData(jsonString: string): void {
   }
   
   if (data.items && Array.isArray(data.items)) {
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(data.items))
+    writeArray(STORAGE_KEYS.ITEMS, data.items)
     
     // Update next item ID
     const maxItemId = Math.max(...data.items.map((i: Item) => i.id), 0)
@@ -494,12 +634,17 @@ export function importData(jsonString: string): void {
   }
   
   if (data.trash && Array.isArray(data.trash)) {
-    storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(data.trash))
+    writeArray(STORAGE_KEYS.TRASH, data.trash)
+  }
+
+  if (data.trash_items && Array.isArray(data.trash_items)) {
+    writeArray(STORAGE_KEYS.TRASH_ITEMS, data.trash_items)
   }
 }
 
 // Clear all data (for testing)
 export function clearAllData(): void {
+  listCache.clear()
   storage.removeItem(STORAGE_KEYS.FOLDERS)
   storage.removeItem(STORAGE_KEYS.ITEMS)
   storage.removeItem(STORAGE_KEYS.TAGS)
@@ -514,9 +659,9 @@ export function clearAllData(): void {
  */
 export function moveAllToTrash(): number {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
-  const trash: TrashEntry[] = JSON.parse(storage.getItem(STORAGE_KEYS.TRASH) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
+  const trash: TrashEntry[] = readArray(STORAGE_KEYS.TRASH)
   const now = Date.now()
 
   for (const folder of folders) {
@@ -533,58 +678,58 @@ export function moveAllToTrash(): number {
     })
   }
 
-  storage.setItem(STORAGE_KEYS.TRASH, JSON.stringify(trash))
-  storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify([]))
-  storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify([]))
+  writeArray(STORAGE_KEYS.TRASH, trash)
+  writeArray(STORAGE_KEYS.FOLDERS, [])
+  writeArray(STORAGE_KEYS.ITEMS, [])
   return folders.length
 }
 
 // Password protection for folders
 export async function setFolderPassword(folderId: number, passwordHash: string, salt: string): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   
   const index = folders.findIndex(f => f.id === folderId)
   if (index !== -1) {
     folders[index].password_hash = passwordHash
     folders[index].password_salt = salt
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
   }
 }
 
 export async function removeFolderPassword(folderId: number): Promise<void> {
   initStorage()
-  const folders: Folder[] = JSON.parse(storage.getItem(STORAGE_KEYS.FOLDERS) || '[]')
+  const folders: Folder[] = readArray(STORAGE_KEYS.FOLDERS)
   
   const index = folders.findIndex(f => f.id === folderId)
   if (index !== -1) {
     folders[index].password_hash = null
     folders[index].password_salt = null
-    storage.setItem(STORAGE_KEYS.FOLDERS, JSON.stringify(folders))
+    writeArray(STORAGE_KEYS.FOLDERS, folders)
   }
 }
 
 // Password protection for items
 export async function setItemPassword(itemId: number, passwordHash: string, salt: string): Promise<void> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
   const index = items.findIndex(i => i.id === itemId)
   if (index !== -1) {
     items[index].password_hash = passwordHash
     items[index].password_salt = salt
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+    writeArray(STORAGE_KEYS.ITEMS, items)
   }
 }
 
 export async function removeItemPassword(itemId: number): Promise<void> {
   initStorage()
-  const items: Item[] = JSON.parse(storage.getItem(STORAGE_KEYS.ITEMS) || '[]')
+  const items: Item[] = readArray(STORAGE_KEYS.ITEMS)
   
   const index = items.findIndex(i => i.id === itemId)
   if (index !== -1) {
     items[index].password_hash = null
     items[index].password_salt = null
-    storage.setItem(STORAGE_KEYS.ITEMS, JSON.stringify(items))
+    writeArray(STORAGE_KEYS.ITEMS, items)
   }
 }

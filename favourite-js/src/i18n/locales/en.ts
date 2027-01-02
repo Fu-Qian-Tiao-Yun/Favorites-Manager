@@ -8,6 +8,7 @@ const en = {
   // Folders Page
   Folders: 'Folders',
   folder_search_placeholder: 'Search folders...',
+  folder_name_placeholder: 'Folder name...',
   batch_select_mode: 'Multi-select mode',
   batch_exit: 'Exit',
   batch_selected_count: '{{count}} selected',
@@ -19,9 +20,9 @@ const en = {
   batch_color_title: 'Set icon color for {{count}} folders',
   batch_color_done: 'Color set for {{count}} folders',
   batch_tags: 'Edit tags',
-  batch_tags_title: 'Add tags to {{count}} folders',
-  batch_tags_hint: 'Selected tags will be appended to the chosen folders (existing tags are kept).',
-  batch_tags_done: 'Tags added to {{count}} folders',
+  batch_tags_title: 'Add tags to {{count}} items',
+  batch_tags_hint: 'Selected tags will be appended to the chosen items (existing tags are kept).',
+  batch_tags_done: 'Tags added to {{count}} items',
   add_folder_btn: 'Add Folder',
   add_folder: 'Add Folder',
   recent_favorites: 'Recent Favorites',
@@ -39,6 +40,7 @@ const en = {
   no_items: 'No items in this folder',
   located: 'Located',
   clear_selection: 'Clear Selection',
+  load_more: 'Load more',
   no_selected: 'No items selected',
   filter_all: 'All',
   folder_placeholder: 'Folder',
@@ -74,6 +76,12 @@ const en = {
   clear_all_hint: 'Cleared data goes to the trash and is permanently deleted after 30 days.',
   trash_open: 'Trash',
   trash_hint: 'Trashed data is kept for 30 days, then permanently deleted.',
+  trash_folders: 'Folders',
+  trash_items: 'Items',
+  trash_item_restored: 'Restored "{{name}}"',
+  batch_category: 'Set category',
+  batch_category_title: 'Change category for {{count}} items',
+  batch_category_done: 'Category changed for {{count}} items',
   trash_empty_desc: 'Trash is empty',
   trash_restore: 'Restore',
   trash_restored: 'Restored "{{name}}"',
@@ -88,6 +96,9 @@ const en = {
   custom_color_add: 'Custom color',
   custom_color_hint: 'Pick any color and press Enter to add it to your palette (right-click a custom color to remove it).',
   custom_color_remove_hint: 'Right-click to remove this custom color',
+  festive_theme_title: '2027 Year of the Goat New Year Theme',
+  festive_theme_desc: 'Chinese red as the main color with golden yellow accents, plus lanterns, auspicious clouds, coin patterns and paper-cut ram horns.',
+  festive_badge: '2027 Goat Year',
   folder_icon_sync_title: 'Sync folder icon with theme color',
   folder_icon_sync_desc: 'When on, folder icons always use the theme color. When off, set each folder\'s icon color from its card menu.',
   folder_color_pick: 'Icon color',
@@ -105,8 +116,21 @@ const en = {
   description: 'A modern favorites manager for organizing links and files',
   github_repo: 'GitHub Repository',
   help_menu: 'Help',
-  help_whatsnew_q: 'What\'s new in v1.0.1',
-  help_whatsnew_a: 'In this update:\n\n● Fixed Bilibili cover extraction not working on Cloudflare Pages deployments\n● Mobile share target: share links from Bilibili, Douyin and other apps to Favourites-Manager, then pick a folder and the add-item dialog opens prefilled\n● Cover extraction now supports YouTube, Douyin, Kuaishou, Twitter/X and CCTV\n● Category auto-recognition improvements: Bilibili videos no longer miscategorized as Education\n● App icon replaces the emoji in the UI\n● GitHub repository link corrected\n● Theme color palette: add your own custom colors\n● Custom folder icon colors (auto-sync with theme color toggle in Settings)\n● Folder multi-select mode: batch delete, batch recolor, batch tag editing\n● Data export/import via file or pasted JSON\n● Clear-all with trash: data restorable within 30 days\n● Password lock now requires re-entering on every app launch',
+  help_whatsnew_q: 'What\'s new in v1.0.2',
+  help_whatsnew_a: `In this update:
+
+● Fixed mobile title overflow, saving shared items, and unreplaced {{count}} in messages
+● Theme and folder color pickers now apply after confirmation, without constant refreshes
+● Buttons hide labels and show icons only on narrow screens
+● PC export opens a save dialog; mobile export uses the system share sheet
+● Image files become the item cover automatically, compressed to avoid storage quota errors
+● Item cards use a full-cover style with a repeated-cover frosted glass text area (under half the card)
+● Mind map redesigned: card-style nodes, collapsible levels, layered balloon layout, hover zoom and floating animation
+● Batch edit category and add tags for selected items
+● Individually deleted items can be restored from the trash
+● All emoji icons replaced with SVG icons
+● New 2027 Year of the Goat theme: red and gold colors, lanterns, clouds and ram paper-cut, click a lantern for an ingot/red-packet/coin rain
+● Performance: cached data parsing, lazy-loaded pages, progressive card rendering`,
   help_folder_q: 'How do I create a folder?',
   help_folder_a: 'Click "Add Folder" on the home page, enter a name and save. Folders can be renamed, deleted, and password protected.',
   help_item_q: 'How do I add an item?',
@@ -139,7 +163,7 @@ const en = {
   click_or_drag_files: 'Click or drag files to this area to upload',
   file_upload_hint: 'Support for a single or bulk upload. Strictly prohibit from uploading company data or other band files',
   file_added: 'added successfully',
-  files_added: '{count} file(s) added successfully',
+  files_added: '{{count}} file(s) added successfully',
   filter_by_category: 'Filter by Category',
   copy_path: 'Copy Path',
   path_copied: 'Path copied to clipboard',
@@ -180,7 +204,7 @@ const en = {
   password_removed: 'Password removed successfully',
   remove_password_confirm: 'Are you sure you want to remove password protection?',
   folder_locked: 'This folder is password protected. Please enter the password to access.',
-  item_locked: '🔒 Locked Item',
+  item_locked: 'Locked Item',
   forgot_password: 'Forgot Password?',
   forgot_password_warning: 'This will remove all password protection. Anyone can access your data after this. Continue?',
   password_protection: 'Password Protection',
@@ -233,7 +257,7 @@ const en = {
   confirm_delete: 'Confirm Delete',
   delete_folder_confirm: 'Deleting folder will also delete all items inside. Are you sure?',
   delete_item_confirm: 'Are you sure to delete this item?',
-  batch_delete_confirm: 'Are you sure to delete {count} items?',
+  batch_delete_confirm: 'Are you sure to delete {{count}} items?',
   
   // Success Messages
   success_add: 'Added successfully',
@@ -332,7 +356,7 @@ const en = {
   help_add_content: 'Click + Add Item to add a new favorite. You can add a link URL or local file path.',
   
   // Footer
-  footer_text: 'Made by FuQian',
+  footer_text: '',
 }
 
 export default en

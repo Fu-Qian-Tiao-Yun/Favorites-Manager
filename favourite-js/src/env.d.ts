@@ -19,6 +19,8 @@ interface ElectronAPI {
   }>
   /** 本地图片代理地址前缀（空字符串 = 服务未就绪） */
   imageBase?: () => string
+  /** 弹出系统保存窗口导出数据 */
+  saveFileDialog?: (payload: { defaultName: string; content: string }) => Promise<{ saved: boolean; filePath?: string; error?: string }>
 }
 
 interface Window {

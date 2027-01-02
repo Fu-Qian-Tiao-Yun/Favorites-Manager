@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Modal, List, Input, Typography, Empty } from 'antd'
+import { Modal, List, Input, Typography, Empty, message } from 'antd'
 import { FolderOutlined, SearchOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import ItemDialog from './ItemDialog'
 import { Folder } from '../core/database'
+import { useDBStore } from '../stores/dbStore'
 import { cleanShareText } from '../utils/share'
 
 const { Text } = Typography
@@ -23,6 +24,7 @@ interface ShareTargetDialogProps {
  */
 export default function ShareTargetDialog({ open, sharedText, folders, onClose }: ShareTargetDialogProps) {
   const { t } = useTranslation()
+  const addItem = useDBStore((s) => s.addItem)
   const [searchQuery, setSearchQuery] = useState('')
   const [pickerOpen, setPickerOpen] = useState(open)
   const [itemDialogOpen, setItemDialogOpen] = useState(false)
@@ -53,6 +55,35 @@ export default function ShareTargetDialog({ open, sharedText, folders, onClose }
   const handleItemDialogClose = () => {
     setItemDialogOpen(false)
     onClose()
+  }
+
+  const handleSaveShareItem = async (data: {
+    itemType: 'link' | 'file'
+    title: string
+    url: string
+    category: string
+    summary: string
+    coverPath?: string
+    tags: string[]
+  }) => {
+    if (!targetFolder) return
+    try {
+      await addItem(
+        targetFolder.id,
+        data.itemType,
+        data.title,
+        data.url,
+        data.category,
+        data.coverPath || '',
+        data.summary,
+        data.tags
+      )
+      message.success(t('success_add'))
+      handleItemDialogClose()
+    } catch (err) {
+      console.error('Failed to save shared item:', err)
+      message.error(t('error_occurred'))
+    }
   }
 
   return (
@@ -107,10 +138,8 @@ export default function ShareTargetDialog({ open, sharedText, folders, onClose }
         <ItemDialog
           open={itemDialogOpen}
           onClose={handleItemDialogClose}
-          /* 由 ItemDialog 内部 onSubmit 回调接管保存 */
-          onSubmit={() => {
-            /* ItemsPage 等场景由父级处理；分享流程中这里只关闭窗口 */
-          }}
+          /* 分享流程：把收藏项保存到选中的收藏夹 */
+          onSubmit={handleSaveShareItem}
           item={null}
           sharePreset={{
             url: parsed.url,

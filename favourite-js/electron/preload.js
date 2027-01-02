@@ -118,6 +118,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
    * 不会被目标站点的反爬风控拦截（Cloudflare 数据中心 IP 会被拦）。
    * 返回 { ok, status, contentType, body, finalUrl } 或 { ok: false, error }。
    */
+  /**
+   * 导出数据时弹出系统保存窗口，让用户选择保存位置。
+   * 返回 { saved: boolean, filePath?: string }。
+   */
+  async saveFileDialog({ defaultName, content }) {
+    try {
+      return await ipcRenderer.invoke('save-file-dialog', { defaultName, content });
+    } catch (err) {
+      return { saved: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  },
   async fetchPage(url) {
     if (typeof url !== 'string' || !/^https?:\/\//.test(url)) {
       return { ok: false, error: 'invalid url' };

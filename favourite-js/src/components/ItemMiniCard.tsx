@@ -2,7 +2,7 @@ import { Typography, Tooltip } from 'antd'
 import { LinkOutlined, FileOutlined, LockOutlined } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { Item } from '../core/database'
-import { useUIStore } from '../stores/uiStore'
+import { useUIStore, useAccentColor } from '../stores/uiStore'
 import { getPresetCover, isGradientCover, isPresetCover, proxiedCoverUrl } from '../utils/presetCovers'
 
 const { Text } = Typography
@@ -20,7 +20,8 @@ interface ItemMiniCardProps {
  */
 export default function ItemMiniCard({ item, locked = false, onOpen }: ItemMiniCardProps) {
   const { t } = useTranslation()
-  const { darkMode, themeColor } = useUIStore()
+  const { darkMode } = useUIStore()
+  const themeColor = useAccentColor()
 
   const preset = getPresetCover(item.cover_path)
   const isPreset = isPresetCover(item.cover_path)
@@ -41,6 +42,7 @@ export default function ItemMiniCard({ item, locked = false, onOpen }: ItemMiniC
   return (
     <Tooltip title={title}>
       <div
+        className="mini-card"
         onClick={() => onOpen?.(item)}
         style={{
           flexShrink: 0,
@@ -84,9 +86,12 @@ export default function ItemMiniCard({ item, locked = false, onOpen }: ItemMiniC
             ellipsis={{ tooltip: title }}
             style={{
               display: 'block',
+              maxWidth: '100%',
               fontSize: '0.75rem',
               fontWeight: 500,
               color: darkMode ? '#fff' : '#333',
+              wordBreak: 'break-word',
+              overflowWrap: 'anywhere',
             }}
           >
             {title}

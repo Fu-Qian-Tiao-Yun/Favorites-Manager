@@ -5,11 +5,13 @@ import {
   HomeOutlined, 
   SettingOutlined, 
   InfoCircleOutlined,
-  BulbOutlined 
+  SunOutlined,
+  MoonOutlined
 } from '@ant-design/icons'
 import { useTranslation } from 'react-i18next'
 import { useUIStore } from '../stores/uiStore'
 import PageTransition from './PageTransition'
+import FestiveDecor from './FestiveDecor'
 
 const { Header, Content, Footer } = AntLayout
 const { Title } = Typography
@@ -18,9 +20,11 @@ export default function Layout() {
   const navigate = useNavigate()
   const location = useLocation()
   const { t } = useTranslation()
-  const { darkMode, toggleDarkMode, themeColor } = useUIStore()
+  const { darkMode, toggleDarkMode, themeColor, festiveTheme } = useUIStore()
 
   const pathname = location.pathname
+  // 收藏项页是全屏覆盖层，不显示底部版本号栏
+  const isItemsPage = /^\/folder\/\d+/.test(pathname)
 
   // Top-right nav buttons: the current page's button gets a themed translucent
   // border, and clicking it again does nothing (no re-navigation / no replay of
@@ -40,7 +44,9 @@ export default function Layout() {
         background: darkMode ? '#1a1a1a' : '#f5f5f5'
       }}
     >
+      {festiveTheme && <FestiveDecor itemsPage={isItemsPage} />}
       <Header 
+        className="app-header"
         style={{ 
           display: 'flex', 
           alignItems: 'center', 
@@ -93,6 +99,16 @@ export default function Layout() {
             >
               {t('window_title')}
             </Title>
+            {festiveTheme && (
+              <span className="festive-badge">
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                  <path d="M9 10C5 6 1 9 3 13c1 2 4 2 5 0 1-2-1-3-2-2" />
+                  <path d="M15 10c4-4 8-1 6 3-1 2-4 2-5 0-1-2 1-3 2-2" />
+                  <path d="M12 9c-3 1-4 4-3 7 1 3 2 4 3 5 1-1 2-2 3-5 1-3 0-6-3-7Z" />
+                </svg>
+                {t('festive_badge')}
+              </span>
+            )}
           </div>
         </div>
 
@@ -125,13 +141,11 @@ export default function Layout() {
           </Button>
           
           <Button
-            icon={<BulbOutlined />}
+            icon={darkMode ? <SunOutlined /> : <MoonOutlined />}
             onClick={toggleDarkMode}
             type="text"
             style={{ color: darkMode ? '#fff' : '#333' }}
-          >
-            {darkMode ? '☀️' : '🌙'}
-          </Button>
+          />
         </Space>
       </Header>
 
@@ -139,7 +153,9 @@ export default function Layout() {
         <PageTransition />
       </Content>
 
+      {!isItemsPage && (
       <Footer 
+        className="app-footer"
         style={{ 
           textAlign: 'center',
           background: darkMode ? '#262626' : '#fff',
@@ -149,8 +165,9 @@ export default function Layout() {
           padding: '0 var(--page-pad)'
         }}
       >
-        v1.0.1 | Made By FuQian
+        v1.0.2
       </Footer>
+      )}
     </AntLayout>
   )
 }
